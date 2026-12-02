@@ -48,13 +48,14 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = SKILL_DIR / "references" / "kiro-agents"
 DEFAULT_OUT_DIR = Path.home() / ".kiro" / "agents"
 CONFIG_FILENAME = "multi-implement-lite.json"
-BASE_AGENT_TOOLS = frozenset({"read", "write", "shell", "subagent"})
+COORDINATOR_BASE_TOOLS = frozenset({"read", "write", "shell", "subagent"})
+WORKER_BASE_TOOLS = frozenset({"read", "write", "shell"})
 CONFIG_TOP_KEYS = frozenset({"extra_tools"})
 EXTRA_TOOLS_KEYS = frozenset({"shared", "coordinator", "worker"})
 
-MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+MODEL_ID_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 TOOL_ID_RE = re.compile(
-    r"^(?:@[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?|[A-Za-z0-9][A-Za-z0-9._-]*)$"
+    r"\A(?:@[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?|[A-Za-z0-9][A-Za-z0-9._-]*)\Z"
 )
 PROVENANCE_RE = re.compile(
     r"\A(---\n.*?\n---\n)<!-- multi-implement-lite-managed: sha256=([0-9a-f]{64}) -->\n",
@@ -144,9 +145,11 @@ def load_extra_tools(config_path: Path, *, required: bool) -> tuple[list[str], l
     )
 
 
-def format_extra_tools(tools: Iterable[str], *, source: str) -> str:
+def format_extra_tools(
+    tools: Iterable[str], *, base_tools: frozenset[str], source: str
+) -> str:
     """Validate, deduplicate against base tools, and format YAML list entries."""
-    seen = set(BASE_AGENT_TOOLS)
+    seen = set(base_tools)
     lines: list[str] = []
     for item in tools:
         tool = validate_tool_id(item, source)
@@ -279,12 +282,19 @@ def resolve_models(
     models_json: Path | None = None,
     allow_auto_fallback: bool = False,
     kiro_bin: str = "kiro-cli",
-) -> tuple[str, str]:
+    require_opus: bool = True,
+) -> tuple[str | None, str]:
     """Resolve (opus_model, sonnet_model) according to precedence, overrides, and fallback policy."""
     if opus_override is not None:
         validate_model_id(opus_override, "--opus-model")
     if sonnet_override is not None:
         validate_model_id(sonnet_override, "--sonnet-model")
+
+    families: tuple[tuple[str, str | None], ...] = (
+        (("opus", opus_override), ("sonnet", sonnet_override))
+        if require_opus
+        else (("sonnet", sonnet_override),)
+    )
 
     catalog: list[str] | None = None
     if models_json is not None:
@@ -297,8 +307,8 @@ def resolve_models(
         catalog = extract_model_ids(payload)
         if not catalog:
             raise SyncError(f"--models-json '{models_json}' contains zero usable model IDs")
-    elif opus_override and sonnet_override and shutil.which(kiro_bin) is None:
-        return opus_override, sonnet_override
+    elif sonnet_override and (not require_opus or opus_override) and shutil.which(kiro_bin) is None:
+        return (opus_override if require_opus else None), sonnet_override
     else:
         try:
             catalog = query_kiro_models(kiro_bin=kiro_bin)
@@ -306,10 +316,13 @@ def resolve_models(
             if not allow_auto_fallback:
                 raise
             print(f"warn   {err}; falling back to 'auto' (--allow-auto-fallback)", file=sys.stderr)
-            return opus_override or "auto", sonnet_override or "auto"
+            return (
+                (opus_override or "auto") if require_opus else None,
+                sonnet_override or "auto",
+            )
 
     resolved: dict[str, str] = {}
-    for family, override in (("opus", opus_override), ("sonnet", sonnet_override)):
+    for family, override in families:
         if override is not None:
             picked = override if override in catalog else None
             missing_msg = f"--{family}-model '{override}' is not in kiro-cli model catalog"
@@ -327,7 +340,7 @@ def resolve_models(
         else:
             raise SyncError(fatal_msg)
 
-    return resolved["opus"], resolved["sonnet"]
+    return resolved.get("opus"), resolved["sonnet"]
 
 
 def render_with_provenance(template: str, values: dict[str, str]) -> str:
@@ -353,39 +366,44 @@ def render_with_provenance(template: str, values: dict[str, str]) -> str:
 
 def build_expected_profiles(
     *,
-    opus_model: str,
     sonnet_model: str,
     templates_dir: Path = TEMPLATES_DIR,
     coordinator_extra_tools: Iterable[str] = (),
     worker_extra_tools: Iterable[str] = (),
 ) -> dict[str, str]:
     """Render all managed Kiro custom agent files in memory."""
-    validate_model_id(opus_model, "opus_model")
     validate_model_id(sonnet_model, "sonnet_model")
 
-    coord_tpl_path = templates_dir / "multi-implement-lite-coordinator.md"
-    worker_tpl_path = templates_dir / "multi-implement-lite-worker.md"
-    for path in (coord_tpl_path, worker_tpl_path):
-        if not path.is_file():
-            raise SyncError(f"missing Kiro agent template: {path}")
-
-    try:
-        coord_tpl = coord_tpl_path.read_text(encoding="utf-8")
-        worker_tpl = worker_tpl_path.read_text(encoding="utf-8")
-    except OSError as err:
-        raise SyncError(f"cannot read Kiro agent template: {err}") from err
-
-    common = {"OPUS_MODEL": opus_model, "SONNET_MODEL": sonnet_model}
-    coord_extras = format_extra_tools(coordinator_extra_tools, source="coordinator_extra_tools")
-    worker_extras = format_extra_tools(worker_extra_tools, source="worker_extra_tools")
-    return {
-        "multi-implement-lite-coordinator.md": render_with_provenance(
-            coord_tpl, {**common, "EXTRA_TOOLS": coord_extras}
+    profile_specs = (
+        (
+            "multi-implement-lite-coordinator.md",
+            COORDINATOR_BASE_TOOLS,
+            coordinator_extra_tools,
+            "coordinator_extra_tools",
         ),
-        "multi-implement-lite-worker.md": render_with_provenance(
-            worker_tpl, {**common, "EXTRA_TOOLS": worker_extras}
+        (
+            "multi-implement-lite-worker.md",
+            WORKER_BASE_TOOLS,
+            worker_extra_tools,
+            "worker_extra_tools",
         ),
-    }
+    )
+
+    profiles: dict[str, str] = {}
+    for filename, base_tools, extra_tools, source in profile_specs:
+        tpl_path = templates_dir / filename
+        if not tpl_path.is_file():
+            raise SyncError(f"missing Kiro agent template: {tpl_path}")
+        try:
+            tpl = tpl_path.read_text(encoding="utf-8")
+        except OSError as err:
+            raise SyncError(f"cannot read Kiro agent template: {err}") from err
+
+        extras = format_extra_tools(extra_tools, base_tools=base_tools, source=source)
+        profiles[filename] = render_with_provenance(
+            tpl, {"SONNET_MODEL": sonnet_model, "EXTRA_TOOLS": extras}
+        )
+    return profiles
 
 
 def inspect_target(path: Path, expected_text: str) -> tuple[str, str]:
@@ -572,7 +590,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--opus-model",
-        help="explicit model slug override for Top tier (opt-in Preset 1/3/4)",
+        help="explicit model slug override for Top tier (used with --print-models)",
     )
     parser.add_argument(
         "--sonnet-model",
@@ -604,6 +622,7 @@ def main(argv: list[str] | None = None) -> int:
             sonnet_override=args.sonnet_model,
             models_json=args.models_json,
             allow_auto_fallback=args.allow_auto_fallback,
+            require_opus=args.print_models,
         )
         if args.print_models:
             print(json.dumps({"opus": opus_model, "sonnet": sonnet_model}))
@@ -615,7 +634,6 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         expected = build_expected_profiles(
-            opus_model=opus_model,
             sonnet_model=sonnet_model,
             coordinator_extra_tools=coord_extra_tools,
             worker_extra_tools=worker_extra_tools,

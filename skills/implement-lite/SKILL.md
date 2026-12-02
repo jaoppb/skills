@@ -30,7 +30,7 @@ Run `grill-me` with the user before writing any code to sharpen scope, edge case
 
 - **Skip only when:** the target artifact already contains confirmed `grill-me` decisions (`Decisions` / `Non-goals`) that remain current, or the user explicitly waives grilling. Even then, stop and confirm if you uncover an unaddressed contradiction or blocker.
 - **Writeback (per `grill-me`):** write confirmed `Decisions`, `Non-goals`, `Open questions`, and `Risks` back in place to the GitHub issue or local spec file before coding, or output them in chat when working from a prompt only.
-- **Oversized or high-risk input:** if grilling uncovers multiple independent deliverables or high-risk scope (e.g., auth, migrations, public contracts, destructive operations), surface a one-line recommendation to switch to `implement` (for pre-PR `diff-review` / `plan-review` gates) or `multi-implement` (for multi-deliverable work), or let the user confirm narrowing to one slice or proceeding with `implement-lite`. Never ship a silent mega-PR.
+- **Oversized or high-risk input:** if grilling uncovers multiple independent deliverables or high-risk scope (e.g., auth, migrations, public contracts, destructive operations), surface a one-line recommendation to switch to `implement` (for pre-PR `diff-review` / `plan-review` gates) or `multi-implement` / `multi-implement-lite` (for multi-deliverable work, depending on whether pre-PR review gates are needed), or let the user confirm narrowing to one slice or proceeding with `implement-lite`. Never ship a silent mega-PR.
 
 ### 3. Implement & verify
 

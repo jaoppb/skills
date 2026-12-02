@@ -1,6 +1,6 @@
 ---
 name: implement-lite
-description: "Implement a single issue, spec, or task end-to-end in one agent session without diff-review or plan-review gates: intake and branch setup, mandatory grill-me interrogation, implementation with local checks and tests, and automated PR creation stopping before merge. Use only when the user explicitly invokes implement-lite or wants a lightweight single-session end-to-end branch and PR workflow without pre-PR multi-lens review or sub-agent requirements. Do not use when pre-PR diff-review or plan-review gates are desired (use implement), for ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement or its lite variant), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
+description: "Implement a single issue, spec, or task end-to-end in one agent session without diff-review or plan-review gates: intake and branch setup, mandatory grill-me interrogation, implementation with local checks and tests, and automated PR creation stopping before merge. Use only when the user explicitly invokes implement-lite or wants a lightweight single-session end-to-end branch and PR workflow without pre-PR multi-lens review or sub-agent requirements. Do not use when pre-PR diff-review or plan-review gates are desired (use implement), for ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement or multi-implement-lite), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
 ---
 
 # Implement Lite
@@ -55,7 +55,7 @@ Run `grill-me` with the user before writing any code to sharpen scope, edge case
 | Need | Use instead |
 | :--- | :--- |
 | Full single-session workflow with pre-PR `diff-review` and optional `plan-review` | `implement` |
-| Multiple tasks/issues in parallel across Herdr worktrees | `multi-implement` |
+| Multiple tasks/issues in parallel across Herdr worktrees | `multi-implement` (with pre-PR review) or `multi-implement-lite` (without pre-PR review) |
 | Review an existing diff, branch, or PR without implementing | `diff-review` |
 | Interrogate a spec or idea without implementing | `grill-me` |
 | Review a drafted plan, epic, or RFC before coding | `plan-review` |

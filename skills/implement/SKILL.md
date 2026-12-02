@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Implement a single issue, spec, or task end-to-end in one agent session: intake and branch setup, mandatory grill-me interrogation, optional plan-review, implementation with checks and tests, multi-lens diff-review loop via fresh read-only sub-agents until zero blocker and zero material findings, and automated PR creation stopping before merge. Use only when the user explicitly invokes implement or hands over a whole GitHub issue, local spec/plan file, or task to deliver end-to-end as a branch and PR. Do not use for ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
+description: "Implement a single issue, spec, or task end-to-end in one agent session: intake and branch setup, mandatory grill-me interrogation, optional plan-review, implementation with checks and tests, multi-lens diff-review loop via fresh read-only sub-agents until zero blocker and zero material findings, and automated PR creation stopping before merge. Use only when the user explicitly invokes implement or hands over a whole GitHub issue, local spec/plan file, or task to deliver end-to-end as a branch and PR. Do not use for a lightweight single-session workflow without diff-review or plan-review (use implement-lite), ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
 ---
 
 # Implement
@@ -66,6 +66,7 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 
 | Need | Use instead |
 | :--- | :--- |
+| Lightweight single-session workflow without pre-PR `diff-review` or `plan-review` | `implement-lite` |
 | Multiple tasks/issues in parallel across Herdr worktrees | `multi-implement` |
 | Review an existing diff, branch, or PR without implementing | `diff-review` |
 | Interrogate a spec or idea without implementing | `grill-me` |

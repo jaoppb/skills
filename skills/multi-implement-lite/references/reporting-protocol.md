@@ -16,12 +16,36 @@ Put the reporting rules and the coordinator's pane id in every worker's prompt, 
    - `[DONE-READ <task>]` and `[DONE-BODY <task>]`: the read-only step (the grill included, with its decisions and expected files) or a body edit is done.
 4. Decisions that need the person go to the person in the worker's own pane, not through the coordinator.
 
+## Coordinator-to-worker control messages
+
+After the first prompt ([worker-prompts.md](worker-prompts.md)), the coordinator steers a worker only with the tagged messages below: one inline paragraph of `field: value` pairs that starts with the tag and is sent as the prompt itself, never hidden behind a "read this file" prompt. Fields carry pointers, not pasted content.
+
+- `[GO <task>]`: the only message that authorizes implementation or a held push. Every `[GO <task>]` carries all of these fields:
+  - `case`: `standard`, `post-hold`, or `post-merge` (see the cases below).
+  - `base`: the branch to rebase onto before anything else (`origin/<base>`).
+  - `overlap`: `clear`, or the leader task and its merged PR.
+  - `context`: where the task's state lives: the issue or plan carrying the written-back `grill-me` decisions, and the brief file when one was used.
+  - `stop`: where the worker stops: local checks and tests, push, `gh pr create`, and `[DONE <task>]`; never merge.
+- `[HOLD <task>]`: the worker must not start what `holds` names until a later `[GO <task>]`. It carries `holds` (`implementation` or `push`) and `behind` (the leader task, its branch, and its PR once open). Only a `[GO <task>]` releases a hold.
+
+### The three `[GO <task>]` cases
+
+1. **`case: standard`** answers `[DONE-READ <task>]` once the overlap check passes. The worker rebases onto `base` and implements up to `stop`.
+2. **`case: post-hold`** releases a `holds: implementation` hold once the leader merged; `overlap` names the leader and its merged PR. The worker rebases onto `base` and checks the merged changes against its confirmed `grill-me` decisions before coding. If none is invalidated it implements with no extra report. If one is, it stops before coding, re-grills the person in its own pane on the invalidated decisions only ([grilling.md](grilling.md)), writes them back, sends a fresh `[DONE-READ <task>]`, and waits for a new `[GO <task>]`.
+3. **`case: post-merge`** releases a `holds: push` hold once the leader merged; `overlap` names the leader and its merged PR. The worker rebases onto `base` keeping both sides' intent in conflicts, syncs any shared artifact (such as the shared plan), re-runs the local checks and tests, then pushes and opens the PR, and reports `[DONE <task>]`.
+
+### What the worker does with them
+
+- **No complete `[GO <task>]`, no implementation.** On untagged prose ("go ahead") or a `[GO <task>]` missing a mandatory field, the worker does not implement or push: it sends `[QUESTION <task>]` naming the missing fields and ends its turn. It never fills a gap from memory or from a compaction summary.
+- **After compaction, rebuild from the message.** A worker compacted while idle re-reads what `context` points at and follows the fields of the latest `[GO <task>]`, not what it remembers of the first prompt.
+- **`[HOLD <task>]` is never acknowledged.** A worker under `holds: implementation` ends its turn. A worker under `holds: push` keeps working (commits, checks, and tests), then ends its turn without pushing or reporting; `[GO <task>]` with `case: post-merge` arrives whether or not it has finished, and it completes whatever remains.
+
 ## Waiting between agents (always `herdr agent wait --until`)
 
 Whenever one agent waits on another (worker on coordinator, coordinator on worker), it uses `herdr agent wait <name> --until <state> --timeout <ms>`. Never `agent prompt --wait`, never `sleep` loops, never repeated `agent get` polling.
 
-**Two agents never wait on each other.** An agent that expects a prompt back (a coordinator after dispatching work to a worker that will report, a worker after sending a report that expects `go` or an answer) ends its turn instead of waiting: the reply arrives as a prompt and starts its next turn. A foreground `agent wait` keeps the waiting agent `working`, so a coordinator waiting on a worker and that worker waiting for the coordinator to go `idle` before reporting would block each other.
+**Two agents never wait on each other.** An agent that expects a prompt back (a coordinator after dispatching work to a worker that will report, a worker after sending a report that expects `[GO <task>]` or an answer) ends its turn instead of waiting: the reply arrives as a prompt and starts its next turn. A foreground `agent wait` keeps the waiting agent `working`, so a coordinator waiting on a worker and that worker waiting for the coordinator to go `idle` before reporting would block each other.
 
-1. Send the prompt (without `--wait`), then confirm it started: `herdr agent wait <name> --until working --timeout 15000`. Without this, a still-`idle`/`done` target satisfies the next wait instantly. If `<name>` will answer with its own prompt (a tagged report, `go`, an answer), end your turn here and skip step 2.
+1. Send the prompt (without `--wait`), then confirm it started: `herdr agent wait <name> --until working --timeout 15000`. Without this, a still-`idle`/`done` target satisfies the next wait instantly. If `<name>` will answer with its own prompt (a tagged report, `[GO <task>]`, an answer), end your turn here and skip step 2.
 2. Only when `<name>` sends nothing back (for example a pane given a one-off command with no tagged report), wait for the outcome, naming the states explicitly: `herdr agent wait <name> --until idle --until done --until blocked --timeout <ms>`. Use `120000` for a message round-trip and `600000` for a work turn (implementation), and repeat the wait on `timeout`; a timeout is not a failure, and each re-issued wait costs the waiting agent a turn.
 3. When the wait finishes, check `<name>` with step 1 above (`agent_status` plus `--source visible` for `[WAITING-FOR-PERSON]`), and read its output with `--source recent-unwrapped --lines 40` rather than the whole screen ([worker-prompts.md](worker-prompts.md#reading-a-worker)). If `blocked` or ending in `[WAITING-FOR-PERSON]`, never answer or overwrite the question; inspect and surface it to the person ([worker-prompts.md](worker-prompts.md)).

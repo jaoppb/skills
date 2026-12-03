@@ -5,7 +5,7 @@
 1. Say what to do first (for example `git fetch origin && git rebase origin/main`), then the scope, then where to stop. Workers automatically push and create the pull request once their review approves, then stop for merge.
 2. Check `<name>` is ready first ([reporting-protocol.md](reporting-protocol.md)), then send `herdr agent prompt <name> "<text>"`, which natively submits text and Enter. Check with `herdr agent get <name>` that the agent transitioned to `working`. Only send `herdr agent send-keys <name> enter` if inspection shows the prompt text remained pasted but unsubmitted in the pane (and ensure `<name>` is neither `blocked` on a dialog nor waiting at `[WAITING-FOR-PERSON]`).
 3. Do not use `agent prompt --wait`. After sending, wait with `herdr agent wait <name> --until ... --timeout <ms>` as in [reporting-protocol.md](reporting-protocol.md#waiting-between-agents-always-herdr-agent-wait---until), and never on yourself.
-4. Never send a prompt or keys to an agent that is `blocked` on a dialog or whose latest visible turn ends with `[WAITING-FOR-PERSON]` ([reporting-protocol.md](reporting-protocol.md)): read its screen and tell the person which pane is waiting.
+4. Never send a prompt or keys to an agent that is `blocked` on a dialog or whose latest visible turn ends with `[WAITING-FOR-PERSON]` ([reporting-protocol.md](reporting-protocol.md)): read its screen and tell the person which pane is waiting. The only exception is the guarded workspace trust confirmation at startup in [topology.md](topology.md).
 
 ## Reading a worker
 

@@ -58,3 +58,18 @@ Send `[DONE <pr>]` to the coordinator ([reporting-protocol.md](reporting-protoco
 - Verdict (`APPROVE` or `REQUEST_CHANGES`)
 - Per-lens finding counts (`blocker`, `material`, `nitpick`, `out-of-scope`) and a short summary of key findings
 - GitHub submission status (`posted` with review URL, or `local-only` if the person declined posting)
+
+## 7. Shard worker (split PR only)
+
+When your first prompt assigns you shard `<K>` of PR `<N>` (its paths, the pinned `PR_HEAD`, and its `lenses`), you review only that file group and hand findings to the coordinator. You **never** draft, display for confirmation, or post a GitHub review, so §5 and §6 do not apply. Apply §1 to §4 with these differences:
+
+1. **Check out and verify the pin** (§1): after checkout, `git rev-parse HEAD` must equal the pinned `PR_HEAD`. If it differs (the author pushed), send `[BLOCKED <pr>/<K>]` with both SHAs and stop.
+2. **Verify `lenses` on your slice** (§2): compare `git diff --name-only origin/<baseRefName>...HEAD -- <shard-paths>` against the lens triggers and send `[TREE <pr>/<K>]` for any unassigned lens. Do not add `product-owner` or `product-manager` yourself; the coordinator assigns each to one shard.
+3. **Dispatch on the slice** (§3): give each reviewer the path-limited diff (`git diff origin/<baseRefName>...HEAD -- <shard-paths>`; when git is sandboxed, `/tmp/diff-pr-<N>-s<K>-r1.patch`), the **full** PR changed-file list (`/tmp/files-pr-<N>-r1.txt`), and the PR metadata/description. Reviewers may open any file in the worktree for context, but report findings only on your shard's paths. A reviewer for a lens marked `full-diff` receives the full PR diff instead of the slice.
+4. **Cross-shard notes**: anything a reviewer suspects outside your paths (for example a changed signature whose callers live in another shard) is not a finding. Record it as a cross-shard note naming the other path(s) and what to check.
+5. **Write the findings file** `/tmp/review-pr-<N>-shard-<K>.md` (never inside the worktree) after verifying anchors as in §4:
+   - Header: PR number, shard `<K>`, shard paths, reviewed `HEAD` SHA, active `lenses`.
+   - One entry per finding: severity, lens, `path`, `line`, `side`, rationale, concrete fix suggestion (file-level findings state `line: none`).
+   - A `Cross-shard notes` section (or `none`).
+6. **Report** `[DONE <pr>/<K>]` ([reporting-protocol.md](reporting-protocol.md)) with only the findings file path, reviewed `HEAD` SHA, active `lenses`, and per-severity counts, then end your turn. Keep the worktree and session as they are: the coordinator may send one follow-up.
+7. **Follow-up pass (at most one)**: when the coordinator forwards cross-shard notes that name your paths, check each with a fresh read-only reviewer (same dispatch rules as §3), append a `Follow-up` section to your findings file with a confirmed finding or `no issue` per note, and send `[DONE <pr>/<K>]` again with updated counts. Do not write new cross-shard notes in a follow-up.

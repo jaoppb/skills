@@ -86,7 +86,7 @@ Generate implementation code from a structured SPDD prompt (a REASONS Canvas). F
 
 8. **Report**: the work item and the canvas, the files created or changed and their responsibilities, any deviations or assumptions, the `{{CHECK_CMD}}` result, and the Definition of Done checklist (pass or fail per item).
 {{#board}}
-   Remind the user: {{BOARD_AFTER}}
+   **Board.** {{BOARD_AFTER}}
 {{/board}}
 {{#issue}}
    The pull request body names the issue with `Closes #<n>`.
@@ -126,5 +126,5 @@ Everything this skill writes to Markdown must pass `{{MDLINT_CMD}}`.
 - Never stage the canvas: commit only code and tests
 {{/ephemeral}}
 {{#memory}}
-- When generating reveals a trap too small for a decision record, offer to save it with the memory tools ({{MEMORY_TOOLS}}), and write it only if the user agrees ({{MEMORY_RULE}}). A trap that later changes must obey goes in a code comment{{#design}} or in `{{DESIGN_DIR}}`{{/design}}. The memory tools are optional: if they are unavailable, say so in one line and continue.
+- When generating reveals a trap{{#adr}} too small for a decision record{{/adr}}, offer to save it to the project's memory, and write it only if the user agrees ({{MEMORY_RULE}}). A trap that later changes must obey goes in a code comment{{#design}} or in `{{DESIGN_DIR}}`{{/design}}. The memory is optional: if it is unavailable, say so in one line and continue.
 {{/memory}}

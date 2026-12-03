@@ -12,7 +12,7 @@ Analyze a requirement against the current codebase and produce a **strategic-lev
 
 ```text
 /spdd-analysis #12
-/spdd-analysis #14 @docs/notes.md
+/spdd-analysis #14 @<file>
 ```
 
 The analysis is written into the issue body under one `## Analysis` heading, never into a file.
@@ -100,7 +100,7 @@ The analysis is written into the requirement file, under one `## Analysis` headi
    d. **Targeted code exploration**:
    - Search for types, interfaces and modules that match the concepts (e.g. {{CODE_SEARCH_EXAMPLES}})
    - Read the matched files to learn the existing invariants, error types, boundaries and adapters
-   - Follow direct dependencies **one hop** (read the interface a use case takes and its implementations, but don't keep chaining)
+   - Follow direct dependencies **one hop** (read the interfaces the matched code depends on and their implementations, but don't keep chaining)
    - Note which module owns each concept and which shared types already exist for reuse
    - Observe conventions in use (naming, error types, test doubles, test names)
    - If no matching code exists, say so explicitly and rely on `{{RULES_DOC}}`{{#adr}} and the decision records{{/adr}}
@@ -116,7 +116,7 @@ The analysis is written into the requirement file, under one `## Analysis` headi
    - Ask the memory tools ({{MEMORY_TOOLS}}) for gotchas, decisions and prior sessions on the concepts, and use what they return as hints to check against the code. They are optional: when they are missing, unreachable or empty, say so in one line and continue. Their answers are advisory, and the repository documents and the requirement win on any conflict.
 {{/memory}}
 
-   f. **Controlled expansion (one extra hop only)**: if steps c–e reveal a concept that is clearly essential but was not extracted, add it and do **one** more targeted search. Stop there and note the boundary.
+   f. **Controlled expansion (one extra hop only)**: if the exploration above reveals a concept that is clearly essential but was not extracted, add it and do **one** more targeted search. Stop there and note the boundary.
 
    If the scope turns out very large (10+ existing modules), list all concepts, prioritise the core ones, and mark the rest as "boundary context" to verify during the REASONS Canvas.
 

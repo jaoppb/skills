@@ -31,7 +31,7 @@ With ephemeral canvases, `spdd-sync` is not generated. A canvas dies at merge, s
 
 4. **Confirm the profile.** Show the filled profile as one compact table with slot, value and source file. Proceed only after the user confirms. A wrong slot spreads into every generated skill.
 
-5. **Render the skills.** Run the script, first with `--dry-run`, then for real. Then fix its `polish` notes by hand and rerun with `--force`. See [references/rendering.md](references/rendering.md).
+5. **Render the skills.** Run the script, first with `--dry-run`, then for real. Then read each generated skill as its user would. See [references/rendering.md](references/rendering.md).
 
 6. **Verify.** Run the checklist in [references/rendering.md](references/rendering.md#verify): the script exits 0, every path the skills name exists, and the project's markdown linter passes (if it has one).
 

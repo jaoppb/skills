@@ -97,8 +97,8 @@ Everything this skill writes must pass `{{MDLINT_CMD}}`.
 
 ## Why sync
 
-The canvas must reflect the **actual** implementation, not only the planned one. That way the rest of the work is generated from what the code really is, and regeneration stays consistent.{{#ephemeral}} The canvas only lives while the branch is open, so a sync matters only while more code will be generated from it. Whatever only the canvas knew belongs in the code, the tests or the design docs.{{/ephemeral}}
+The canvas must reflect the **actual** implementation, not only the planned one. That way the rest of the work is generated from what the code really is, and regeneration stays consistent.{{#ephemeral}} The canvas only lives while the branch is open, so a sync matters only while more code will be generated from it. Whatever only the canvas knew belongs in the code{{#design}}, the tests or the design docs{{/design}}{{^design}} or the tests{{/design}}.{{/ephemeral}}
 {{#memory}}
 
-A trap found while syncing that is too small for a decision record can be offered to the memory tools ({{MEMORY_TOOLS}}), and written only if the user agrees ({{MEMORY_RULE}}). They are optional: if they are unavailable, say so in one line and continue.
+A trap found while syncing{{#adr}} that is too small for a decision record{{/adr}} can be offered for the project's memory, and written only if the user agrees ({{MEMORY_RULE}}). The memory is optional: if it is unavailable, say so in one line and continue.
 {{/memory}}

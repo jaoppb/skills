@@ -12,7 +12,7 @@ Generate an implementation-ready structured prompt using the REASONS Canvas, spe
 
 ```text
 /spdd-reasons-canvas #12
-/spdd-reasons-canvas #12 @docs/notes.md
+/spdd-reasons-canvas #12 @<file>
 ```
 {{/issue}}
 {{^issue}}
@@ -212,7 +212,7 @@ Generate an implementation-ready structured prompt using the REASONS Canvas, spe
 
    c. **Existing or lost canvas.** If a canvas for this work item already exists, ask whether to update it with `/spdd-prompt-update` instead of writing a second one.
 {{#ephemeral}}
-   If it is missing partway through a branch (recreated worktree, new checkout, a switch of agent), regenerate it from `## Analysis` and the code already written (`git diff {{MAIN_BRANCH}}...HEAD`), and say that it was regenerated, since it may differ from the first. Anything only the lost canvas knew belongs in the code, the tests or the design docs.
+   If it is missing partway through a branch (recreated worktree, new checkout, a switch of agent), regenerate it from `## Analysis` and the code already written (`git diff {{MAIN_BRANCH}}...HEAD`), and say that it was regenerated, since it may differ from the first. Anything only the lost canvas knew belongs in the code{{#design}}, the tests or the design docs{{/design}}{{^design}} or the tests{{/design}}.
 
 {{^sync}}
    **Stale canvas.** If the branch code changed outside the canvas (review fixes, a hand refactor) and more code will be generated from it, rebuild it the same way, with the canvas as a third input. Code wins over the old canvas, and every difference is listed for the user. There is no separate sync step: the canvas only has to be right for the rest of this branch.

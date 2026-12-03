@@ -162,6 +162,6 @@ StockLedger ..> StockMovement : persists
 
 - `GATE_RULE`: `AGENTS.md` section 8 gives SPDD artifacts to an issue with Effort 5 or more only.
 - `GATE_READ`: find the Project titled "Cosmo" with `gh project list --owner <owner> --format json`, then `gh project item-list <number> --owner <owner> --limit 1000 --format json`, and take the item for `<n>`. A missing `project` scope is fixed with `gh auth refresh -s project`.
-- `BOARD_START`: starting the analysis moves the card to In progress by hand (`just project-sync` never does that).
-- `BOARD_AFTER`: run `just project-sync --dry-run`, then `just project-sync`, after opening the PR (→ In review) and after the merge (→ Done).
+- `BOARD_START`: Starting the analysis moves the card to In progress by hand (`just project-sync` never does that).
+- `BOARD_AFTER`: Remind the user to run `just project-sync --dry-run`, then `just project-sync`, after opening the PR (→ In review) and after the merge (→ Done).
 - `MEMORY_TOOLS`: `ai-memory` `memory_query`, `memory_recent`. `MEMORY_RULE`: durable writes only on request, into `gotchas/`.

@@ -34,10 +34,11 @@ Lessons from running a coordinator agent and several worker agents, one per task
 
 | File | Content |
 |------|---------|
-| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` startup flags, `/grill-me`, `/diff-review`, & `/plan-review`, blocking `AskUserQuestion`, and `Agent` review dispatch |
+| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` preflight plugin sync, scoped `--plugin-dir`/`--agent`/`--strict-mcp-config` startup flags, `/grill-me`, `/diff-review`, & `/plan-review`, blocking `AskUserQuestion`, and `Agent` review dispatch |
 | [references/protocols/agy.md](references/protocols/agy.md) | `--kind agy` startup flags, `SKILL.md` loading, blocking `ask_question`, `/tmp` artifact prep, and `invoke_subagent` review dispatch |
 | [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` preflight `~/.kiro/agents/` sync, `chat` + `--agent`/`--model`/`--effort` startup flags, `[WAITING-FOR-PERSON]` sentinel, and `subagent` review dispatch |
 | [references/protocols/fallback.md](references/protocols/fallback.md) | All other `--kind` agents: bare startup, `[WAITING-FOR-PERSON]` sentinel, and native read-only sub-agent review dispatch (fail loud when unavailable) |
+| [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) | Idempotent `~/.claude/multi-implement/plugin/` sync, `--check` preflight, and `--print-start-args` rendering scoped `coordinator`, `worker`, read-only `diff-review-*`, and read-only `plan-review-*` profiles from [references/claude-agents/](references/claude-agents/) |
 | [scripts/sync_kiro_agents.py](scripts/sync_kiro_agents.py) | Idempotent `~/.kiro/agents/` sync and `--check` preflight rendering `multi-implement-*`, read-only `diff-review-*`, and read-only `plan-review-*` profiles from [references/kiro-agents/](references/kiro-agents/) |
 | [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, `lenses: [<baseline>, ...]`, optional pre-run `plan-review`, spawning unblocked tasks on merge, dispatching `go` after `[DONE-READ]`, re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |

@@ -79,9 +79,9 @@ npx skills add jaoppb/skills --skill spdd-bootstrap -g
 
 | Skill | Description & Primary Trigger | Structure |
 | :--- | :--- | :--- |
-| [`multi-implement`](./skills/multi-implement/SKILL.md) | Coordinates multiple agents in parallel across separate Git worktrees using [Herdr](https://herdr.dev). Enforces dependency-graph planning, optional pre-run `plan-review`, mandatory initial grilling (`grill-me`), multi-lens `diff-review` loops, per-host protocols, and automated PR creation. | Root `SKILL.md` + 9 workflow runbooks under `references/` + 4 host protocols under `references/protocols/` + Kiro agent templates under `references/kiro-agents/` + `scripts/sync_kiro_agents.py`. |
-| [`multi-implement-lite`](./skills/multi-implement-lite/SKILL.md) | Lightweight multi-agent coordination across separate Git worktrees using [Herdr](https://herdr.dev) without `diff-review` or `plan-review` gates. Enforces dependency-graph planning, mandatory initial grilling (`grill-me`), local checks/tests, per-host protocols, and automated PR creation. | Root `SKILL.md` + 8 workflow runbooks under `references/` + 4 host protocols under `references/protocols/` + Kiro agent templates under `references/kiro-agents/` + `scripts/sync_kiro_agents.py`. |
-| [`multi-review`](./skills/multi-review/SKILL.md) | Coordinates multiple agents in parallel across isolated read-only Git worktrees using [Herdr](https://herdr.dev) to review pull requests: intake/triage, single-pass multi-lens `diff-review`, person-confirmed formal GitHub PR reviews with inline comments, per-host protocols, and consolidated merge-readiness reporting. | Root `SKILL.md` + 7 workflow runbooks under `references/` + 4 host protocols under `references/protocols/`. |
+| [`multi-implement`](./skills/multi-implement/SKILL.md) | Coordinates multiple agents in parallel across separate Git worktrees using [Herdr](https://herdr.dev). Enforces dependency-graph planning, optional pre-run `plan-review`, mandatory initial grilling (`grill-me`), multi-lens `diff-review` loops, per-host protocols, and automated PR creation. | Root `SKILL.md` + 9 workflow runbooks under `references/` + 4 host protocols under `references/protocols/` + Claude and Kiro agent templates under `references/claude-agents/` and `references/kiro-agents/` + `scripts/sync_claude_agents.py` and `scripts/sync_kiro_agents.py`. |
+| [`multi-implement-lite`](./skills/multi-implement-lite/SKILL.md) | Lightweight multi-agent coordination across separate Git worktrees using [Herdr](https://herdr.dev) without `diff-review` or `plan-review` gates. Enforces dependency-graph planning, mandatory initial grilling (`grill-me`), local checks/tests, per-host protocols, and automated PR creation. | Root `SKILL.md` + 8 workflow runbooks under `references/` + 4 host protocols under `references/protocols/` + Claude and Kiro agent templates under `references/claude-agents/` and `references/kiro-agents/` + `scripts/sync_claude_agents.py` and `scripts/sync_kiro_agents.py`. |
+| [`multi-review`](./skills/multi-review/SKILL.md) | Coordinates multiple agents in parallel across isolated read-only Git worktrees using [Herdr](https://herdr.dev) to review pull requests: intake/triage, single-pass multi-lens `diff-review`, person-confirmed formal GitHub PR reviews with inline comments, per-host protocols, and consolidated merge-readiness reporting. | Root `SKILL.md` + 7 workflow runbooks under `references/` + 4 host protocols under `references/protocols/` + Claude agent templates under `references/claude-agents/` + `scripts/sync_claude_agents.py`. |
 | [`herdr`](./skills/herdr/SKILL.md) | Inspects and controls panes, tabs, workspaces, and agents running under the Herdr workspace manager via the `herdr` CLI. | Standalone `SKILL.md`. |
 | [`implement`](./skills/implement/SKILL.md) | Implements a single issue, spec, or task end-to-end in one session: branch/worktree setup, mandatory `grill-me`, optional `plan-review`, checks/tests, multi-lens `diff-review` loop, and PR creation without Herdr or multi-agent overhead. | Standalone `SKILL.md`. |
 | [`implement-lite`](./skills/implement-lite/SKILL.md) | Lightweight single-session end-to-end implementation workflow: branch/worktree setup, mandatory `grill-me`, local checks/tests, and PR creation without `diff-review`, `plan-review`, or sub-agent requirements. | Standalone `SKILL.md`. |
@@ -130,10 +130,17 @@ skills/
 ├── multi-implement/
 │   ├── SKILL.md
 │   ├── scripts/
+│   │   ├── sync_claude_agents.py
 │   │   ├── sync_kiro_agents.py
+│   │   ├── test_sync_claude_agents.py
 │   │   └── test_sync_kiro_agents.py
 │   └── references/
 │       ├── agent-effort.md
+│       ├── claude-agents/
+│       │   ├── coordinator.md
+│       │   ├── diff-review-lens.md
+│       │   ├── plan-review-lens.md
+│       │   └── worker.md
 │       ├── cleanup.md
 │       ├── coordinator-rules.md
 │       ├── dependency-graph.md
@@ -155,10 +162,15 @@ skills/
 ├── multi-implement-lite/
 │   ├── SKILL.md
 │   ├── scripts/
+│   │   ├── sync_claude_agents.py
 │   │   ├── sync_kiro_agents.py
+│   │   ├── test_sync_claude_agents.py
 │   │   └── test_sync_kiro_agents.py
 │   └── references/
 │       ├── agent-effort.md
+│       ├── claude-agents/
+│       │   ├── coordinator.md
+│       │   └── worker.md
 │       ├── cleanup.md
 │       ├── coordinator-rules.md
 │       ├── dependency-graph.md
@@ -176,8 +188,15 @@ skills/
 │       └── worker-prompts.md
 ├── multi-review/
 │   ├── SKILL.md
+│   ├── scripts/
+│   │   ├── sync_claude_agents.py
+│   │   └── test_sync_claude_agents.py
 │   └── references/
 │       ├── agent-effort.md
+│       ├── claude-agents/
+│       │   ├── coordinator.md
+│       │   ├── diff-review-lens.md
+│       │   └── worker.md
 │       ├── cleanup.md
 │       ├── coordinator-rules.md
 │       ├── intake-and-triage.md

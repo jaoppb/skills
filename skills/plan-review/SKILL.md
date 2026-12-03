@@ -59,7 +59,7 @@ Before dispatching Round 1, scan project and user agent/skill directories for in
 - Project: `.claude/agents/`, `.claude/skills/`, `.kiro/agents/`, `.agents/`
 - User: `~/.claude/agents/`, `~/.claude/skills/`, `~/.kiro/agents/`, `~/.agents/skills/`, `~/.gemini/config/`
 
-Ignore `multi-implement`-managed profiles (marked with `<!-- multi-implement-managed: ... -->` or `"not an external specialist override"`, including `multi-implement-*`, `diff-review-*`, `plan-review-*`, and any legacy `herdr-*` or `review-*` wrappers).
+Ignore `multi-implement`-managed profiles (marked with `<!-- multi-implement-managed: ... -->` or `"not an external specialist override"`, including `multi-implement-*`, `diff-review-*`, `plan-review-*`, and any legacy `herdr-*` or `review-*` wrappers). Likewise ignore managed Claude Code plugin profiles loaded with `--plugin-dir` from `~/.claude/<skill>/plugin/` (namespaced `multi-implement:*`, `multi-implement-lite:*`, or `multi-review:*`, marked with `<!-- <skill>-managed: ... -->` and `"not an external specialist override"`); never scan those plugin directories.
 
 When a discovered specialist matches the plan's domain:
 - **Overlapping domain**: If it covers the same domain as a built-in lens, even partly, it **replaces** that built-in lens. Never run both.

@@ -2,13 +2,58 @@
 
 Host-specific mechanics for coordinators and workers running under `--kind claude`. Loaded only when the entry for `$HERDR_PANE_ID` in `herdr agent list` has `agent == "claude"`.
 
-## 1. Startup & Model Flags
+## 1. Preflight, Startup & Model Flags
 
-Look up `<model-id>` and `<effort>` for the role in [../agent-effort.md](../agent-effort.md) and pass both after `--`:
+Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, and one read-only `diff-review-<lens>` / `plan-review-<lens>` wrapper per lens, from [../claude-agents/coordinator.md](../claude-agents/coordinator.md), [../claude-agents/worker.md](../claude-agents/worker.md), [../claude-agents/diff-review-lens.md](../claude-agents/diff-review-lens.md), [../claude-agents/plan-review-lens.md](../claude-agents/plan-review-lens.md)) as a session-only plugin named `multi-implement` in `~/.claude/multi-implement/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
+
+| Profile | `tools` allowlist |
+|---------|-------------------|
+| `multi-implement:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` (no `Edit`) |
+| `multi-implement:worker` | `Read`, `Edit`, `Write`, `Bash`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` |
+| `multi-implement:diff-review-<lens>` | `Read`, `Grep`, `Glob` (read-only; tier model pinned: `flagship` → `opus`, `fast/balanced` → `sonnet`) |
+| `multi-implement:plan-review-<lens>` | `Read`, `Grep`, `Glob` (read-only; tier model pinned: `flagship` → `opus`, `fast/balanced` → `sonnet`) |
+
+**Coordinator self-check (fail loud).** A `--kind claude` coordinator first confirms it is running as its managed profile:
 
 ```bash
-herdr agent start <name> --kind claude --pane <pane-id> -- --model <model-id> --effort <effort>
+ps -o args= -p $PPID | grep -- '--agent multi-implement:coordinator'
 ```
+
+If that prints nothing and your system prompt does not name you the managed `multi-implement:coordinator` profile, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `AskUserQuestion` to relaunch the coordinator with the printed flags (a session cannot re-scope itself):
+
+```bash
+claude $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args coordinator) --model <model-id> --effort <effort>
+```
+
+**Preflight.** Before spawning any `--kind claude` workers (or running pre-run `plan-review`), the coordinator runs:
+
+```bash
+python3 <skill-dir>/scripts/sync_claude_agents.py --check
+```
+
+Handle the exit code strictly:
+- **Exit `0`**: All managed files are present, unedited, and current.
+- **Exit `1` (`missing` or `stale` files)**: Run `python3 <skill-dir>/scripts/sync_claude_agents.py` once to install or refresh untouched managed files automatically. If that run fails, stop and ask the person via `AskUserQuestion`.
+- **Exit `1` (`error:` — invalid machine-local config, missing opted-in MCP config file, or missing companion `diff-review` / `plan-review` skill) or Exit `2` (hand-edited/unmanaged file, or unsafe symlink/non-directory/non-regular target)**: **Never** pass `--force` silently. Report the exact error to the person and ask via `AskUserQuestion` how to proceed.
+
+**Startup.** Look up `<model-id>` and `<effort>` for the role in [../agent-effort.md](../agent-effort.md) (the profiles pin no model) and pass the role's printed flags plus both after `--`:
+
+```bash
+herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker) --model <model-id> --effort <effort>
+```
+
+`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement:<role> --strict-mcp-config` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+
+**Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role extra tools or MCP servers without hand-editing managed files, configure `~/.claude/multi-implement.json` (or `--config <path>`):
+
+```json
+{
+  "extra_tools": {"shared": [], "coordinator": ["mcp__tracker__get_issue"], "worker": []},
+  "mcp_config": {"shared": [], "coordinator": ["~/.claude/mcp/tracker.json"], "worker": []}
+}
+```
+
+`extra_tools` are exact tool names appended to the role's allowlist (built-ins such as `WebSearch`, or `mcp__<server>__<tool>`; no patterns or wildcards). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions. Read-only lens profiles never receive extras.
 
 On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
 
@@ -32,8 +77,10 @@ On first launch in a newly created worktree, Claude Code shows a blocking worksp
 
 Follow [../review.md](../review.md) and the installed `diff-review` ([diff-review/SKILL.md](../../../diff-review/SKILL.md)) or `plan-review` ([plan-review/SKILL.md](../../../plan-review/SKILL.md)) skill:
 
-1. **One fresh read-only sub-agent per active lens per round**: Dispatch via Claude's `Agent` tool (or a read-only `.claude/agents/` reviewer profile with file-write, edit, and mutating shell tools disabled), passing the canonical reviewer brief and `/tmp` artifacts defined in [../review.md](../review.md) (`/tmp/{diff,files,delta}-<task>-r<n>.*` for `diff-review` when git access is sandboxed; `/tmp/plan-<slug>-r<n>.md` and `/tmp/plan-delta-<slug>-r<n>.diff` for `plan-review`). Never fold multiple lenses into one sub-agent, and never reuse a sub-agent across rounds.
-2. **Two-tier model mapping** (take each lens's tier from [diff-review/SKILL.md](../../../diff-review/SKILL.md) §2/§4 or [plan-review/SKILL.md](../../../plan-review/SKILL.md) §2/§4; Claude's `Agent` tool accepts family aliases rather than versioned CLI IDs):
+1. **Ignore managed profiles during Open Discovery**: Under `diff-review` §3 or `plan-review` §3, never treat the managed `multi-implement:coordinator`, `multi-implement:worker`, `multi-implement:diff-review-<lens>`, or `multi-implement:plan-review-<lens>` plugin profiles (marked with `<!-- multi-implement-managed: ... -->` and `"not an external specialist override"`) as external specialist overrides, and never scan `~/.claude/multi-implement/plugin/`.
+2. **Write `/tmp` artifacts first**: The managed lens profiles are read-only by construction (`tools: Read, Grep, Glob`; no shell, so no `git diff`). Before each `diff-review` round write `/tmp/diff-<task>-r<n>.patch`, `/tmp/files-<task>-r<n>.txt`, and (on Round N+1) `/tmp/delta-<task>-r<n>.patch` — or `/tmp/plan-<slug>-r<n>.md` and (on Round N+1) `/tmp/plan-delta-<slug>-r<n>.diff` before each `plan-review` round — per [../review.md](../review.md). Never write `.claude/agents/` files into the worktree.
+3. **One fresh read-only sub-agent per active lens per round**: Dispatch via Claude's `Agent` tool in parallel with `subagent_type: "multi-implement:diff-review-<lens>"` (worker diff review) or `"multi-implement:plan-review-<lens>"` (coordinator pre-run plan review) — or a discovered read-only external `.claude/agents/` specialist with file-write, edit, and shell tools disabled — passing the canonical reviewer brief from [../review.md](../review.md). Never fold multiple lenses into one sub-agent, and never reuse a sub-agent across rounds.
+4. **Two-tier model mapping** (pinned in each managed lens profile's frontmatter by `sync_claude_agents.py` from the lens's tier in [diff-review/SKILL.md](../../../diff-review/SKILL.md) §2/§4 or [plan-review/SKILL.md](../../../plan-review/SKILL.md) §2/§4; pass the same alias explicitly only for an external specialist, since Claude's `Agent` tool accepts family aliases rather than versioned CLI IDs):
    - `flagship` → `model: "opus"`
    - `fast/balanced` → `model: "sonnet"`
-3. **Fail loud without `Agent`**: If Claude's native `Agent` tool is unavailable, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing `Agent` tool; a coordinator running `plan-review` asks the person via `AskUserQuestion`.
+5. **Fail loud without `Agent` or a read-only profile**: If Claude's native `Agent` tool is unavailable or a managed `multi-implement:diff-review-<lens>` / `multi-implement:plan-review-<lens>` profile is not loaded in the session, never fall back to a writable general-purpose sub-agent, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing `Agent` tool or profile; a coordinator running `plan-review` asks the person via `AskUserQuestion`.

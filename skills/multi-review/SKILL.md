@@ -39,7 +39,8 @@ Coordinate a coordinator agent and multiple reviewer worker agents—one PR per 
 | [references/agent-effort.md](references/agent-effort.md) | Model tiers, Presets 1–4 (default Preset 2), and two-tier `diff-review` mapping |
 | [references/reporting-protocol.md](references/reporting-protocol.md) | Readiness checks, `[WAITING-FOR-PERSON]`, `herdr agent wait --until`, and tagged messages |
 | [references/cleanup.md](references/cleanup.md) | Safely removing finished read-only PR review worktrees |
-| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` startup flags, `AskUserQuestion`, and `Agent` `diff-review` dispatch |
+| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` preflight plugin sync, scoped startup flags, `AskUserQuestion`, and `Agent` `diff-review` dispatch |
+| [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) | Idempotent `~/.claude/multi-review/plugin/` sync, `--check` preflight, and `--print-start-args` rendering scoped `coordinator`, `worker`, and read-only `diff-review-*` profiles from [references/claude-agents/](references/claude-agents/) |
 | [references/protocols/agy.md](references/protocols/agy.md) | `--kind agy` startup flags, `ask_question`, `/tmp` diff artifacts, and `invoke_subagent` dispatch |
 | [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` startup flags, `[WAITING-FOR-PERSON]`, and `subagent` `diff-review` dispatch |
 | [references/protocols/fallback.md](references/protocols/fallback.md) | Other `--kind` hosts: bare startup, `[WAITING-FOR-PERSON]`, and native read-only sub-agent dispatch (fail loud when unavailable) |

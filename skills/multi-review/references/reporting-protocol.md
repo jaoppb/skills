@@ -13,7 +13,8 @@ Include these reporting rules and the coordinator's pane ID in every worker's fi
    - `[BLOCKED <pr>]`: cannot continue, and on what.
    - `[QUESTION <pr>]`: a decision outside the worker's scope, with options and a recommendation.
    - `[TREE <pr>]`: diff triggers an unassigned `diff-review` lens; lists the lens(es) and files and waits for `go`.
-4. **Person-facing review confirmation stays in the worker's pane**: Displaying the drafted GitHub review/inline comments and asking the person to confirm posting happens directly in the worker's pane, never relayed through the coordinator.
+   - Shard workers of a split PR use `<pr>/<K>` in every tag (`[BLOCKED 123/2]`). Their `[DONE <pr>/<K>]` carries only the findings file path (`/tmp/review-pr-<N>-shard-<K>.md`), reviewed HEAD SHA, active `lenses`, and per-severity counts: no verdict and no GitHub status ([worker-review.md](worker-review.md#7-shard-worker-split-pr-only)).
+4. **Person-facing review confirmation stays in the worker's pane**: Displaying the drafted GitHub review/inline comments and asking the person to confirm posting happens directly in the worker's pane, never relayed through the coordinator. For a split PR there is one unified review, displayed and confirmed in the coordinator's pane ([coordinator-rules.md](coordinator-rules.md#3-aggregating-a-split-pr-into-one-review)); shard workers ask the person nothing about posting.
 
 ## Waiting between agents (`herdr agent wait --until`)
 

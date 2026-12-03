@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Startup & Model Flags
 
-Look up `<model-id>` and `<effort>` for the role (or CLI reviewer tier) in [../agent-effort.md](../agent-effort.md) and pass both after `--`:
+Look up `<model-id>` and `<effort>` for the role in [../agent-effort.md](../agent-effort.md) and pass both after `--`:
 
 ```bash
 herdr agent start <name> --kind claude --pane <pane-id> -- --model <model-id> --effort <effort>
@@ -36,4 +36,4 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
 2. **Two-tier model mapping** (take each lens's tier from [diff-review/SKILL.md](../../../diff-review/SKILL.md) §2/§4 or [plan-review/SKILL.md](../../../plan-review/SKILL.md) §2/§4; Claude's `Agent` tool accepts family aliases rather than versioned CLI IDs):
    - `flagship` → `model: "opus"`
    - `fast/balanced` → `model: "sonnet"`
-3. **Fallback runner**: If Claude's native `Agent` tool is unavailable, run reviewers via temporary Herdr review tabs in [fallback.md](fallback.md), passing §1's `-- --model <model-id> --effort medium` flags for the CLI reviewer tier in [../agent-effort.md](../agent-effort.md) (`flagship` → Middle, `fast/balanced` → Fast).
+3. **Fail loud without `Agent`**: If Claude's native `Agent` tool is unavailable, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing `Agent` tool; a coordinator running `plan-review` asks the person via `AskUserQuestion`.

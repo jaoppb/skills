@@ -9,6 +9,6 @@ Reviewer worktrees are strictly read-only, so once a worker reports `[DONE <pr>]
    ```bash
    herdr worktree remove --workspace <id>
    ```
-   Do **not** pass `--force`. Removing the workspace removes the worktree directory along with all tabs, panes, and agents inside it (including any leftover temporary review tabs from [protocols/fallback.md](protocols/fallback.md)).
+   Do **not** pass `--force`. Removing the workspace removes the worktree directory along with all tabs, panes, and agents inside it.
 3. **Keep anything dirty or incomplete**: If `git status -sb` is dirty or the worker exited before `[DONE <pr>]`, leave the worktree intact and report it to the person.
 4. **Temporary review branches**: If any local `review/pr-<N>` placeholder branch was created for worktree setup, delete it after `herdr worktree remove` (`git branch -D review/pr-<N>`) only after verifying locally that it has no unmerged commits (`git merge-base --is-ancestor review/pr-<N> origin/<baseRefName>` or empty `git log origin/<baseRefName>..review/pr-<N>`). Never delete PR author branches or unrelated local branches.

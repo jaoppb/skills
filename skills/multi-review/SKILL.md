@@ -41,5 +41,5 @@ Coordinate a coordinator agent and multiple reviewer worker agents—one PR per 
 | [references/cleanup.md](references/cleanup.md) | Safely removing finished read-only PR review worktrees |
 | [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` startup flags, `AskUserQuestion`, and `Agent` `diff-review` dispatch |
 | [references/protocols/agy.md](references/protocols/agy.md) | `--kind agy` startup flags, `ask_question`, `/tmp` diff artifacts, and `invoke_subagent` dispatch |
-| [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` startup flags, `[WAITING-FOR-PERSON]`, and `subagent` / fallback tab dispatch |
-| [references/protocols/fallback.md](references/protocols/fallback.md) | Other `--kind` hosts: bare startup, `[WAITING-FOR-PERSON]`, and temporary Herdr review tabs |
+| [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` startup flags, `[WAITING-FOR-PERSON]`, and `subagent` `diff-review` dispatch |
+| [references/protocols/fallback.md](references/protocols/fallback.md) | Other `--kind` hosts: bare startup, `[WAITING-FOR-PERSON]`, and native read-only sub-agent dispatch (fail loud when unavailable) |

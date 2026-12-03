@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind agy` 
 
 ## 1. Startup & Model Flags
 
-Look up `<model-id>` for the role (or CLI reviewer tier) in [../agent-effort.md](../agent-effort.md) (Antigravity encodes effort in `<model-id>`, e.g. `gemini-4-argon-medium` for Middle and `gemini-4-hydrogen-medium` for Fast):
+Look up `<model-id>` for the role in [../agent-effort.md](../agent-effort.md) (Antigravity encodes effort in `<model-id>`, e.g. `gemini-4-argon-medium` for Middle and `gemini-4-hydrogen-medium` for Fast):
 
 ```bash
 herdr agent start <name> --kind agy --pane <pane-id> -- --model <model-id>
@@ -44,4 +44,4 @@ Follow [../worker-review.md](../worker-review.md) and `diff-review` ([diff-revie
    - `flagship` → `Model: "pro"`
    - `fast/balanced` → `Model: "flash"`
 4. **Reactive wakeup**: Stop calling tools after launching the sub-agents; Antigravity resumes automatically as each replies (do not poll).
-5. **Fallback runner**: If `define_subagent` / `invoke_subagent` is unavailable, run temporary Herdr review tabs in [fallback.md](fallback.md), passing §1's `-- --model <model-id>` flag (`flagship` → Middle, `fast/balanced` → Fast).
+5. **Fail loud without `invoke_subagent`**: If `define_subagent` / `invoke_subagent` is unavailable, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and send `[BLOCKED <pr>]` naming the missing tool ([../worker-review.md](../worker-review.md) §3).

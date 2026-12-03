@@ -26,8 +26,9 @@ Compare `git diff --name-only origin/<baseRefName>...HEAD` against `diff-review`
 Follow your host protocol ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) and `diff-review/SKILL.md`:
 
 - Dispatch **one fresh read-only reviewer per active lens in parallel** using two-tier model mapping (`flagship` vs `fast/balanced`, [agent-effort.md](agent-effort.md)). Never review your own diff and never combine multiple lenses into one reviewer.
-- Whenever git is sandboxed in a worktree or reviewers run in temporary CLI tabs, write `/tmp/diff-pr-<N>-r1.patch` (`git diff origin/<baseRefName>...HEAD`) and `/tmp/files-pr-<N>-r1.txt` (`git diff --name-only origin/<baseRefName>...HEAD`) before dispatching.
+- Whenever git is sandboxed in a worktree, write `/tmp/diff-pr-<N>-r1.patch` (`git diff origin/<baseRefName>...HEAD`) and `/tmp/files-pr-<N>-r1.txt` (`git diff --name-only origin/<baseRefName>...HEAD`) before dispatching.
 - Pass every reviewer its single lens guide, the PR metadata/description (`gh pr view <N>`), the diff and changed-file list, and `diff-review`'s shared `references/reviewer-contract.md`.
+- **Fail loud without native read-only sub-agents**: If your host protocol's native read-only sub-agent dispatch is unavailable (no sub-agent tool, or a required read-only reviewer profile is missing), never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and send `[BLOCKED <pr>]` to the coordinator ([reporting-protocol.md](reporting-protocol.md)) naming the missing tool or profile.
 
 ## 4. Aggregate findings and determine verdict
 

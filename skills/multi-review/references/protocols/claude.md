@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Startup & Model Flags
 
-Look up `<model-id>` and `<effort>` for the role (or CLI reviewer tier) in [../agent-effort.md](../agent-effort.md) and pass both after `--`:
+Look up `<model-id>` and `<effort>` for the role in [../agent-effort.md](../agent-effort.md) and pass both after `--`:
 
 ```bash
 herdr agent start <name> --kind claude --pane <pane-id> -- --model <model-id> --effort <effort>
@@ -34,4 +34,4 @@ Follow [../worker-review.md](../worker-review.md) and `diff-review` ([diff-revie
 2. **Two-tier model mapping** (`diff-review/SKILL.md` §2/§4):
    - `flagship` → `model: "opus"`
    - `fast/balanced` → `model: "sonnet"`
-3. **Fallback runner**: If `Agent` is unavailable, run reviewers via temporary Herdr review tabs in [fallback.md](fallback.md), passing §1's `-- --model <model-id> --effort medium` flags (`flagship` → Middle, `fast/balanced` → Fast).
+3. **Fail loud without `Agent`**: If `Agent` is unavailable, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and send `[BLOCKED <pr>]` naming the missing `Agent` tool ([../worker-review.md](../worker-review.md) §3).

@@ -10,7 +10,7 @@ Resolve available Claude model slugs (`<opus-id>`, `<sonnet-id>`) via `kiro-cli 
 herdr agent start <name> --kind kiro --pane <pane-id> -- chat --model <model-id> --effort medium
 ```
 
-If synced `~/.kiro/agents/diff-review-<lens>.md` profiles exist on the host, pass `--agent <profile>` only for those read-only reviewer profiles; never write `.kiro/agents/` files inside a PR review worktree so `git status -sb` stays clean ([../cleanup.md](../cleanup.md)).
+Never write `.kiro/agents/` files inside a PR review worktree so `git status -sb` stays clean ([../cleanup.md](../cleanup.md)).
 
 ## 2. Session Identity
 
@@ -35,4 +35,4 @@ Follow [../worker-review.md](../worker-review.md) and `diff-review` ([diff-revie
 
 1. **Write `/tmp` artifacts first**: Write `/tmp/diff-pr-<N>-r1.patch` and `/tmp/files-pr-<N>-r1.txt` before dispatching.
 2. **Native read-only `subagent` (`invoke_sub_agent`)**: If read-only `diff-review-<lens>` profiles exist in `~/.kiro/agents/`, invoke one fresh `subagent` per active lens in parallel (and ignore managed `diff-review-*` / `plan-review-*` / `multi-implement-*` profiles during Open Discovery).
-3. **Fallback CLI review tabs**: If read-only `subagent` profiles are not present or an external specialist lacks a read-only profile, run temporary Herdr review tabs per [fallback.md](fallback.md) §4 (`flagship` → `-- chat [--agent diff-review-<lens>] --model <sonnet-id> --effort high`; `fast/balanced` → `-- chat [--agent diff-review-<lens>] --model <sonnet-id> --effort medium`, omitting `--agent` for external specialists without a profile), verifying `git status --porcelain` stays clean.
+3. **Fail loud without `subagent` or a read-only profile**: If Kiro's `subagent` tool is unavailable, a read-only `diff-review-<lens>` profile is missing from `~/.kiro/agents/`, or an external specialist lacks a read-only profile (`tools: ["read"]`), never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass; never run a writable agent and never silently skip a lens or specialist. Stop and send `[BLOCKED <pr>]` naming the missing tool, profiles, or specialist ([../worker-review.md](../worker-review.md) §3). This skill ships no profile sync: missing `diff-review-<lens>` profiles are created by running the `multi-implement` skill's `scripts/sync_kiro_agents.py`, after which the review can be retried.

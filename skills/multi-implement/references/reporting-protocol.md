@@ -1,6 +1,6 @@
 # Reporting protocol and inter-agent readiness
 
-Put the reporting rules and the coordinator's pane id in every worker's prompt, and apply the same pre-prompt readiness check before prompting **any** Herdr agent pane (`<target>`: coordinator, worker, or fallback reviewer).
+Put the reporting rules and the coordinator's pane id in every worker's prompt, and apply the same pre-prompt readiness check before prompting **any** Herdr agent pane (`<target>`: coordinator or worker).
 
 1. **Check `<target>` before prompting (`agent_status` and visible tail).** Run `herdr agent get <target>` to read `agent_status`, and whenever `agent_status` is `idle` or `done`, also inspect `herdr agent read <target> --source visible`:
    - `working`: run `herdr agent wait <target> --until idle --until done --timeout 120000` **once**, then check again from step 1. If `<target>` is still `working` after that one wait, send anyway (step 2; the prompt queues behind its current turn) and move on. Never keep waiting on a `working` target: it may itself be waiting on you.

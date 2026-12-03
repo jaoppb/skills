@@ -9,7 +9,7 @@ Coordinate a coordinator agent and multiple reviewer worker agents—one PR per 
 
 ## Roles
 
-- **Coordinator** (the session that owns the review queue): intakes and triages PRs, assigns `lenses: [<baseline>, ...]` and effort presets, spawns one worktree and worker per PR, monitors progress via `herdr agent wait --until`, and presents a consolidated merge-readiness summary to the person.
+- **Coordinator** (the session that owns the review queue): intakes and triages PRs, assigns `lenses: [<baseline>, ...]` and effort presets, spawns one worktree and worker per PR, ends its turn after dispatching and handles each worker's tagged report as it arrives (never holding a turn open on `herdr agent wait`), and presents a consolidated merge-readiness summary to the person.
 - **Reviewer worker** (one PR per worker in v1): checks out its assigned PR in an isolated, strictly read-only worktree, runs multi-lens `diff-review` (single pass, no `grill-me` at startup), drafts a formal GitHub PR review with inline diff comments and verdict (`APPROVE` or `REQUEST_CHANGES`), displays the full review and rationale to the person in its pane, posts to GitHub only after explicit person confirmation, and reports `[DONE <pr>]`.
 - **The person** confirms the triaged review queue, validates and confirms each worker's drafted GitHub review before submission, and decides merges.
 

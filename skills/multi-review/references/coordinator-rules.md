@@ -3,7 +3,8 @@
 ## 1. Spawning and monitoring workers
 
 - Spawn one worktree and one worker per confirmed PR ([topology.md](topology.md)), including the PR number, base branch, assigned `lenses: [...]`, effort preset, coordinator pane ID, and the reference paths to read (`worker-review.md`, `reporting-protocol.md`, and the worker's host `protocols/<kind>.md`) in the worker's first prompt.
-- Wait on workers with `herdr agent wait <name> --until ...` ([reporting-protocol.md](reporting-protocol.md)); never `sleep`-poll.
+- **End your turn after dispatching; never wait on a worker that will report.** After prompting a worker, confirm it started (`herdr agent wait <name> --until working --timeout 15000`), tell the person which panes are running and may ask them questions, and end the turn; the worker's tagged report starts your next one ([reporting-protocol.md](reporting-protocol.md)). Holding a turn open on `agent wait` keeps you `working` and deadlocks with a worker waiting to report; never `sleep`-poll either.
+- **Sweep on every turn.** Whenever you get a turn (a worker's report or the person), run `herdr agent list` once and check for any pane that is `blocked`, ends its visible turn with `[WAITING-FOR-PERSON]` (check the visible tail of an `idle`/`done` worker that has not reported), or has died. Never wait for it.
 - Whenever a worker is `blocked` or ends its visible output with `[WAITING-FOR-PERSON]` (for example, waiting on the person to validate and confirm its drafted GitHub review), **never** answer or send keys; tell the person which pane is waiting.
 
 ## 2. Handling worker messages

@@ -61,7 +61,7 @@ Turn a flag on only when the repository actually has the feature. A flag that is
 | `gate` | Decision D2: the rules doc sets a size threshold for SPDD | `GATE_RULE` (the rule as the rules doc states it), `GATE_READ` (exact steps or commands to read the size), `GATE_SECTION` (where it is stated) |
 | `taxonomy` | The rules doc requires labels, milestone or parent on issues | `TAXONOMY_RULE` (fields to check and how) |
 | `exempt` | The rules doc exempts some kinds of work from SPDD (for example spikes) | `EXEMPT_RULE` |
-| `board` | A project board status has to be moved by hand when the analysis starts, or by a command after PR or merge | `BOARD_START`, `BOARD_AFTER` |
+| `board` | A project board status has to be moved by hand when the analysis starts, or by a command after PR or merge | `BOARD_START`, `BOARD_AFTER` (each a full sentence that says who acts: "Remind the user to run …" or "Run … after opening the PR") |
 | `ephemeral` | Decision D3: canvases are gitignored working files | none |
 | `sync` | Decision D3: generate `spdd-sync` (on for committed canvases; on for ephemeral ones only when the rules doc gives sync a role) | none |
 | `spec` | A spec or PRD with decisions and non-goals exists | `SPEC_DOC` |
@@ -71,7 +71,7 @@ Turn a flag on only when the repository actually has the feature. A flag that is
 | `domainrefs` | Authoritative domain references are vendored (standards, XSDs, protocol specs) | `DOMAIN_REFS` (path and what they govern) |
 | `zerolint` | The rules forbid lint suppressions | `LINT_SUPPRESSIONS` (the forms that are forbidden), `LINT_GREP` (a command that must print nothing) |
 | `deps` | Dependencies have a rule (central version table, exact pins, approval) | `DEPS_RULE` |
-| `memory` | A memory tool is configured for agents (MCP server or similar) | `MEMORY_TOOLS` (tool names), `MEMORY_RULE` (what the rules doc allows it to write) |
+| `memory` | A memory tool is configured for agents (MCP server or similar) | `MEMORY_TOOLS` (the tools that read or query it), `MEMORY_RULE` (what the rules doc allows it to write) |
 | `mdlint` | A markdown linter is configured | `MDLINT_CMD` |
 
 ## The profile file

@@ -202,7 +202,8 @@ skills/
 ├── spdd-bootstrap/
 │   ├── SKILL.md
 │   ├── scripts/
-│   │   └── render.py
+│   │   ├── render.py
+│   │   └── test_render.py
 │   └── references/
 │       ├── decisions.md
 │       ├── example-cosmo.md

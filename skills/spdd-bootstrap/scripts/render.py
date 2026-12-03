@@ -15,6 +15,10 @@ Every flag used by the templates must be declared as true or false. A value
 may be a string or a list of lines. A value slot alone on its line is indented
 to that line's indentation, line by line.
 
+Under each numbered step, a lettered sub-step ("   a. Title:") whose body
+rendered empty is dropped and the remaining sub-steps are re-lettered a, b, c.
+Templates therefore never cite a sub-step by its letter.
+
 The run writes <skills-dir>/spdd.profile.json: the profile, a hash of the
 templates and a hash of each generated file. That record is itself a valid
 --profile, so a re-run starts from it. A later run refuses to overwrite
@@ -42,6 +46,9 @@ SECTION = re.compile(r"\{\{([#^])([a-z]+)\}\}((?:(?!\{\{[#^]\2\}\}).)*?)\{\{/\2\
 STANDALONE_VALUE = re.compile(r"^([ \t]*)\{\{([A-Z_]+)\}\}[ \t]*$", re.M)
 INLINE_VALUE = re.compile(r"\{\{([A-Z_]+)\}\}")
 ANY_FLAG = re.compile(r"\{\{[#^/]([a-z]+)\}\}")
+NUMBERED_STEP = re.compile(r"^\d+\. ")
+SUB_STEP = re.compile(r"^ {3}([a-z])\. ")
+FENCE = re.compile(r"^\s*```")
 FOREIGN_WORDS = ("cosmo", "sefaz", "nfc-e", "turso")
 
 
@@ -98,30 +105,51 @@ def substitute(text: str, values: dict[str, str], used: set[str]) -> str:
 
 def render(template: str, flags: dict[str, bool], values: dict[str, str], used: set[str]) -> str:
     text = substitute(resolve_sections(template, flags), values, used)
+    text = fix_sub_steps(text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip() + "\n"
     if "{{" in text:
         raise RenderError("unresolved {{ left after rendering")
     return text
 
 
-def polish_notes(text: str) -> list[str]:
-    """Spots that rendering left for a human pass: empty sub-steps, gaps in step letters."""
-    notes = []
+def fix_sub_steps(text: str) -> str:
+    """Drop lettered sub-steps that rendered empty and re-letter the rest under each numbered step."""
     lines = text.split("\n")
+    kept: list[str] = []
+    fenced = False
+    letter = None
+    skip_blank = False
     for i, line in enumerate(lines):
-        step = re.match(r"^(\s*)([a-z])\. .*:$", line)
-        if step and i + 2 < len(lines) and lines[i + 1] == "" and re.match(rf"^{step.group(1)}([a-z]\. |\d+\. |\S)", lines[i + 2]):
-            notes.append(f"line {i + 1}: sub-step {step.group(2)}. is empty; drop it")
-    expected = None
-    for i, line in enumerate(lines):
-        if re.match(r"^\d+\. ", line):
-            expected = "a"
-        letter = re.match(r"^ {3}([a-z])\. ", line)
-        if letter and expected:
-            if letter.group(1) != expected:
-                notes.append(f"line {i + 1}: sub-step {letter.group(1)}. should be {expected}.")
-            expected = chr(ord(letter.group(1)) + 1)
-    return notes
+        if FENCE.match(line):
+            fenced = not fenced
+        if fenced:
+            kept.append(line)
+            continue
+        if skip_blank and line == "":
+            skip_blank = False
+            continue
+        skip_blank = False
+        if NUMBERED_STEP.match(line):
+            letter = "a"
+        elif letter and SUB_STEP.match(line):
+            if line.endswith(":") and is_empty_body(lines, i + 1):
+                skip_blank = True
+                continue
+            line = f"   {letter}. {line[6:]}"
+            letter = chr(ord(letter) + 1)
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def is_empty_body(lines: list[str], start: int) -> bool:
+    """True when nothing belongs to the sub-step heading above `start`: the next
+    non-blank line is a sibling sub-step, a numbered step, less indented, or missing."""
+    if start < len(lines) and lines[start] != "":
+        return False
+    for line in lines[start:]:
+        if line:
+            return bool(SUB_STEP.match(line) or NUMBERED_STEP.match(line) or not line.startswith("   "))
+    return True
 
 
 def command_mirror(skill: str) -> str:
@@ -175,8 +203,6 @@ def main() -> int:
         print(f"warn   value {name} is in the profile but used by no rendered template")
     profile_text = " ".join(values.values()).lower()
     for path, text in outputs.items():
-        for note in polish_notes(text):
-            print(f"polish {path}: {note}")
         foreign = [w for w in FOREIGN_WORDS if w in text.lower() and w not in profile_text]
         if foreign:
             print(f"warn   {path}: mentions {', '.join(foreign)} (left over from the Cosmo example?)")

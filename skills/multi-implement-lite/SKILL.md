@@ -33,10 +33,11 @@ Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration wo
 
 | File | Content |
 |------|---------|
-| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` startup flags, `/grill-me`, and blocking `AskUserQuestion` |
+| [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` preflight plugin sync, scoped `--plugin-dir`/`--agent`/`--strict-mcp-config` startup flags, `/grill-me`, and blocking `AskUserQuestion` |
 | [references/protocols/agy.md](references/protocols/agy.md) | `--kind agy` startup flags, `SKILL.md` loading, and blocking `ask_question` |
 | [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` preflight `~/.kiro/agents/` sync, `chat` + `--agent`/`--model`/`--effort` startup flags, and `[WAITING-FOR-PERSON]` sentinel |
 | [references/protocols/fallback.md](references/protocols/fallback.md) | All other `--kind` agents: bare startup, `SKILL.md` loading, and `[WAITING-FOR-PERSON]` sentinel |
+| [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) | Idempotent `~/.claude/multi-implement-lite/plugin/` sync, `--check` preflight, and `--print-start-args` rendering scoped `coordinator` and `worker` profiles from [references/claude-agents/](references/claude-agents/) |
 | [scripts/sync_kiro_agents.py](scripts/sync_kiro_agents.py) | Idempotent `~/.kiro/agents/` sync and `--check` preflight rendering `multi-implement-lite-*` profiles from [references/kiro-agents/](references/kiro-agents/) |
 | [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, spawning unblocked tasks on merge, dispatching `go` after `[DONE-READ]`, and re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |

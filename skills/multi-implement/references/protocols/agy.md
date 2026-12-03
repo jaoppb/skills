@@ -12,6 +12,8 @@ herdr agent start <name> --kind agy --pane <pane-id> -- --model <model-id>
 
 `agy` also exposes an optional `--effort` flag (`low|medium|high|xhigh|max`); omit it for standard preset starts and use it only when explicitly overriding the effort suffix on a run.
 
+On first launch in a newly created worktree, Antigravity shows a blocking workspace trust prompt (`Do you trust the contents of this project?` for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+
 ## 2. Session Identity
 
 - Use Herdr live agent names and pane IDs for all `herdr agent` commands ([../topology.md](../topology.md)).

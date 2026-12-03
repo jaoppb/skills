@@ -10,6 +10,8 @@ Look up `<model-id>` and `<effort>` for the role in [../agent-effort.md](../agen
 herdr agent start <name> --kind claude --pane <pane-id> -- --model <model-id> --effort <effort>
 ```
 
+On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+
 ## 2. Session Identity
 
 - Use Herdr live agent names and pane IDs for all `herdr agent` commands ([../topology.md](../topology.md)).

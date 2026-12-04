@@ -19,7 +19,7 @@ git fetch origin <baseRefName>
 
 Compare `git diff --name-only origin/<baseRefName>...HEAD` against `diff-review`'s content-aware baseline, conditional triggers, and discovered project/user external specialists (`diff-review/SKILL.md`).
 
-- If the diff triggers any lens (including a missing baseline) not in the coordinator's assigned `lenses`, send `[TREE <pr>]` naming the newly triggered lens(es) and files, and wait for the coordinator to confirm the updated `lenses` before running review.
+- If the diff triggers any lens (including a missing baseline) not in the coordinator's assigned `lenses`, send `[TREE <pr>]` naming the newly triggered lens(es) and files, and end your turn; run review only after a complete `[LENSES <pr>]` ([reporting-protocol.md](reporting-protocol.md)), using its `lenses`. A `[RERUN <pr>]` restarts review at its new `head` with its `lenses`.
 
 ## 3. Run single-pass multi-lens `diff-review`
 
@@ -71,5 +71,5 @@ When your first prompt assigns you shard `<K>` of PR `<N>` (its paths, the pinne
    - Header: PR number, shard `<K>`, shard paths, reviewed `HEAD` SHA, active `lenses`.
    - One entry per finding: severity, lens, `path`, `line`, `side`, rationale, concrete fix suggestion (file-level findings state `line: none`).
    - A `Cross-shard notes` section (or `none`).
-6. **Report** `[DONE <pr>/<K>]` ([reporting-protocol.md](reporting-protocol.md)) with only the findings file path, reviewed `HEAD` SHA, active `lenses`, and per-severity counts, then end your turn. Keep the worktree and session as they are: the coordinator may send one follow-up.
-7. **Follow-up pass (at most one)**: when the coordinator forwards cross-shard notes that name your paths, check each with a fresh read-only reviewer (same dispatch rules as §3), append a `Follow-up` section to your findings file with a confirmed finding or `no issue` per note, and send `[DONE <pr>/<K>]` again with updated counts. Do not write new cross-shard notes in a follow-up.
+6. **Report** `[DONE <pr>/<K>]` ([reporting-protocol.md](reporting-protocol.md)) with only the findings file path, reviewed `HEAD` SHA, active `lenses`, and per-severity counts, then end your turn. Keep the worktree and session as they are: the coordinator may send one `[FOLLOWUP <pr>/<K>]`, or `[RERUN <pr>/<K>]` if the PR head moved (which replaces the pin in step 1 with its `head`).
+7. **Follow-up pass (at most one)**: when the coordinator sends `[FOLLOWUP <pr>/<K>]` with cross-shard notes that name your paths, check each with a fresh read-only reviewer (same dispatch rules as §3), append a `Follow-up` section to your findings file with a confirmed finding or `no issue` per note, and send `[DONE <pr>/<K>]` again with updated counts. Do not write new cross-shard notes in a follow-up.

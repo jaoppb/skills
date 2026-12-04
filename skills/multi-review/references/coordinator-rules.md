@@ -9,7 +9,7 @@
 
 ## 2. Handling worker messages
 
-- **`[TREE <pr>]`**: Update the PR's assigned `lenses: [...]` if the newly triggered lens is valid, and reply `go` so the worker can dispatch `diff-review`.
+- **`[TREE <pr>]`**: Update the PR's assigned `lenses: [...]` if the newly triggered lens is valid, and answer with `[LENSES <pr>]` (or `[LENSES <pr>/<K>]`) carrying the full updated list so the worker can dispatch `diff-review` ([reporting-protocol.md](reporting-protocol.md)). If the lens is not valid, answer `[LENSES]` with the unchanged list.
 - **`[QUESTION <pr>]`**: Surface the options and recommendation to the person if it requires a human decision, then relay the answer back to the worker.
 - **`[BLOCKED <pr>]`**: Inspect the blocker (e.g., missing PR access, sandbox error, merge conflict preventing clean diff) and resolve or escalate to the person.
 - **`[DONE <pr>]`**: Verify the report includes PR URL, reviewed `HEAD` SHA, active `lenses`, verdict (`APPROVE` or `REQUEST_CHANGES`), finding counts, and GitHub posting status, then clean up the worker's read-only worktree ([cleanup.md](cleanup.md)).
@@ -19,8 +19,8 @@
 
 The coordinator never reviews code itself: it only merges what shards reported.
 
-1. **All shards, one SHA, or nothing.** Draft only when every shard reported `[DONE <pr>/<K>]` with a reviewed `HEAD` SHA equal to the pinned `PR_HEAD`. If a shard is `[BLOCKED]`, died, or reviewed a different SHA, re-run or replace that shard (when the PR head moved, re-pin and re-run every shard). If that is not possible, stop and ask the person. Never draft or post a partial review.
-2. **Route cross-shard notes.** Read each `/tmp/review-pr-<N>-shard-<K>.md`. Forward every cross-shard note to the shard that owns the named paths (one prompt per shard, all its notes together) and end your turn; that shard answers with an updated `[DONE <pr>/<K>]`. At most one follow-up pass per shard; notes are never judged by the coordinator and never forwarded twice.
+1. **All shards, one SHA, or nothing.** Draft only when every shard reported `[DONE <pr>/<K>]` with a reviewed `HEAD` SHA equal to the pinned `PR_HEAD`. If a shard is `[BLOCKED]`, died, or reviewed a different SHA, re-run or replace that shard (when the PR head moved, re-pin and send `[RERUN <pr>/<K>]` to every shard). If that is not possible, stop and ask the person. Never draft or post a partial review.
+2. **Route cross-shard notes.** Read each `/tmp/review-pr-<N>-shard-<K>.md`. Forward every cross-shard note to the shard that owns the named paths (one `[FOLLOWUP <pr>/<K>]` per shard, all its notes together) and end your turn; that shard answers with an updated `[DONE <pr>/<K>]`. At most one follow-up pass per shard; notes are never judged by the coordinator and never forwarded twice.
 3. **Merge findings.** Collect the findings of all shards, follow-up sections included. Collapse duplicates (same `path`, `line`, and issue) into one comment at the highest severity, naming every lens that raised it.
 4. **Verdict.** `APPROVE` iff zero `blocker` and zero `material` across all shards, else `REQUEST_CHANGES`.
 5. **Draft, display, confirm, post.** Follow [worker-review.md §5](worker-review.md#5-draft-display-and-confirm-the-formal-github-review) in the coordinator's own pane, with `commit_id` set to the pinned `PR_HEAD`: one review body, one set of inline comments, one confirmation from the person through the coordinator's host ask protocol. If the PR head no longer equals the pinned `PR_HEAD` when you are about to post, do not post; tell the person and offer a re-run.

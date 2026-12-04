@@ -25,7 +25,7 @@ Coordinate a coordinator agent and multiple reviewer worker agents—one PR per 
 2. Create one isolated worktree and one reviewer worker per PR, choosing the preset from [references/agent-effort.md](references/agent-effort.md) and startup flags from the host protocol: [references/topology.md](references/topology.md).
 3. Workers check out the PR read-only, run single-pass multi-lens `diff-review`, draft the formal GitHub review, display it for rationale validation, and post only after person confirmation: [references/worker-review.md](references/worker-review.md).
 4. Workers report with the tagged protocol, checking both `agent_status` and `[WAITING-FOR-PERSON]` before prompting, and every wait uses `herdr agent wait --until`: [references/reporting-protocol.md](references/reporting-protocol.md).
-5. Handle worker reports, `[TREE]` lens retags, `[QUESTION]` escalations, and present the consolidated multi-PR merge-readiness summary: [references/coordinator-rules.md](references/coordinator-rules.md).
+5. Handle worker reports, `[TREE]` lens retags (answered with `[LENSES]`), `[QUESTION]` escalations, `[FOLLOWUP]`/`[RERUN]` control messages, and present the consolidated multi-PR merge-readiness summary: [references/coordinator-rules.md](references/coordinator-rules.md).
 6. Clean up finished PR review worktrees safely once `[DONE <pr>]` is reported: [references/cleanup.md](references/cleanup.md).
 
 ## Reference files

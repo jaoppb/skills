@@ -25,7 +25,7 @@ Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration wo
 2. For tasks whose blockers are all merged (initially only root tasks), create one worktree and one agent per task, choosing the preset from [references/agent-effort.md](references/agent-effort.md) and startup flags from the host protocol: [references/topology.md](references/topology.md).
 3. Send each spawned worker its first prompt, grill and host protocol included: [references/worker-prompts.md](references/worker-prompts.md).
 4. Workers report with the tagged protocol, always check both `agent_status` and the `[WAITING-FOR-PERSON]` visible tail so they never interrupt an open question, and every wait between agents uses `herdr agent wait --until`: [references/reporting-protocol.md](references/reporting-protocol.md).
-5. As each spawned worker finishes its grill (`[DONE-READ]`), re-check graph overlap against the files it expects to touch, and send `go` promptly (holding idle only if a newly discovered overlap hits a still-running task).
+5. As each spawned worker finishes its grill (`[DONE-READ]`), re-check graph overlap against the files it expects to touch, and send `[GO <task>]` promptly (see [references/reporting-protocol.md](references/reporting-protocol.md#coordinator-to-worker-control-messages)) (holding idle only if a newly discovered overlap hits a still-running task).
 6. Handle reports, local check verification, merges, and questions: [references/coordinator-rules.md](references/coordinator-rules.md).
 7. When a pull request is merged, clean up proven worktrees and spawn newly unblocked tasks: [references/cleanup.md](references/cleanup.md).
 
@@ -40,7 +40,7 @@ Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration wo
 | [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) | Idempotent `~/.claude/multi-implement-lite/plugin/` sync, `--check` preflight, and `--print-start-args` rendering scoped `coordinator` and `worker` profiles from [references/claude-agents/](references/claude-agents/) |
 | [scripts/sync_agy_agents.py](scripts/sync_agy_agents.py) | Idempotent `~/.gemini/config/plugins/multi-implement-lite/` sync, `--check` preflight, and `--print-start-args` rendering scoped `multi-implement-lite-coordinator` and `multi-implement-lite-worker` profiles from [references/agy-agents/](references/agy-agents/) |
 | [scripts/sync_kiro_agents.py](scripts/sync_kiro_agents.py) | Idempotent `~/.kiro/agents/` sync and `--check` preflight rendering `multi-implement-lite-*` profiles from [references/kiro-agents/](references/kiro-agents/) |
-| [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, spawning unblocked tasks on merge, dispatching `go` after `[DONE-READ]`, and re-checking with real diffs |
+| [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, spawning unblocked tasks on merge, dispatching `[GO <task>]` after `[DONE-READ]`, and re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |
 | [references/agent-effort.md](references/agent-effort.md) | Model tiers and selectable presets (Presets 1–4, default Preset 2; Top is opt-in) for coordinators and workers |
 | [references/topology.md](references/topology.md) | Creating worktrees and agents, protocol selection, names, and startup failures |

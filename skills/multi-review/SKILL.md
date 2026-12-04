@@ -41,6 +41,7 @@ Coordinate a coordinator agent and multiple reviewer worker agents—one PR per 
 | [references/cleanup.md](references/cleanup.md) | Safely removing finished read-only PR review worktrees |
 | [references/protocols/claude.md](references/protocols/claude.md) | `--kind claude` preflight plugin sync, scoped startup flags, `AskUserQuestion`, and `Agent` `diff-review` dispatch |
 | [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) | Idempotent `~/.claude/multi-review/plugin/` sync, `--check` preflight, and `--print-start-args` rendering scoped `coordinator`, `worker`, and read-only `diff-review-*` profiles from [references/claude-agents/](references/claude-agents/) |
+| [scripts/sync_agy_agents.py](scripts/sync_agy_agents.py) | Idempotent `~/.gemini/config/plugins/multi-review/` sync, `--check` preflight, and `--print-start-args` rendering scoped `multi-review-coordinator`, `multi-review-worker`, and read-only `multi-review-diff-review-*` profiles from [references/agy-agents/](references/agy-agents/) |
 | [references/protocols/agy.md](references/protocols/agy.md) | `--kind agy` startup flags, `ask_question`, `/tmp` diff artifacts, and `invoke_subagent` dispatch |
 | [references/protocols/kiro.md](references/protocols/kiro.md) | `--kind kiro` startup flags, `[WAITING-FOR-PERSON]`, and `subagent` `diff-review` dispatch |
 | [references/protocols/fallback.md](references/protocols/fallback.md) | Other `--kind` hosts: bare startup, `[WAITING-FOR-PERSON]`, and native read-only sub-agent dispatch (fail loud when unavailable) |

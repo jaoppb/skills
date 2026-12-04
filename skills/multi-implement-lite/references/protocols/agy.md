@@ -2,15 +2,55 @@
 
 Host-specific mechanics for coordinators and workers running under `--kind agy` (Antigravity CLI). Loaded only when the entry for `$HERDR_PANE_ID` in `herdr agent list` has `agent == "agy"`.
 
-## 1. Startup & Model Flags
+## 1. Preflight, Startup & Model Flags
 
-Look up `<model-id>` for the role in [../agent-effort.md](../agent-effort.md). Antigravity's `agy models` catalog encodes effort inside `<model-id>` (for example `gemini-4-neon-medium` for Top, `gemini-4-argon-medium` for Middle, and `gemini-4-hydrogen-medium` for Fast — inspect live IDs with `agy models`), so pass `--model` alone after `--`:
+Coordinators and workers run as scoped Antigravity agent profiles so each turn carries only the role's tools. [../../scripts/sync_agy_agents.py](../../scripts/sync_agy_agents.py) renders them (`multi-implement-lite-coordinator` and `multi-implement-lite-worker`, from [../agy-agents/coordinator.md](../agy-agents/coordinator.md), [../agy-agents/worker.md](../agy-agents/worker.md)) as a user-level plugin named `multi-implement-lite` in `~/.gemini/config/plugins/multi-implement-lite/`. Nothing is written to `.agents/` inside a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md). Plugin agents are selected by bare name, hence the `multi-implement-lite-` prefix.
+
+| Profile | `tools` allowlist |
+|---------|-------------------|
+| `multi-implement-lite-coordinator` | `read_file`, `write_file`, `run_command`, `ask_question` (no `edit_file`) |
+| `multi-implement-lite-worker` | `read_file`, `write_file`, `edit_file`, `run_command`, `ask_question` |
+
+Antigravity always adds `manage_task` (and `send_message` on sub-agents). A scoped session also loses the built-in sub-agents and built-in skills; user-installed skills stay available.
+
+**Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-implement-lite` between runs, and agents never toggle it. Per-agent MCP scoping is unverified: every profile sets the documented `inheritMcp: false` and lists no MCP tool, but there is no MCP opt-in. `agy` hides its flags from `ps`, so no process-level self-check exists.
+
+**Coordinator self-check (fail loud).** A `--kind agy` coordinator first confirms its system prompt names it the managed `multi-implement-lite-coordinator` profile. If it does not, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `ask_question` to relaunch the coordinator with the printed flags (a session cannot re-scope itself):
 
 ```bash
-herdr agent start <name> --kind agy --pane <pane-id> -- --model <model-id>
+agy $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args coordinator) --model <model-id>
 ```
 
+**Preflight.** Before spawning any `--kind agy` workers, the coordinator runs:
+
+```bash
+python3 <skill-dir>/scripts/sync_agy_agents.py --check
+```
+
+Handle the exit code strictly:
+- **Exit `0`**: All managed files are present, unedited, current, and the plugin is enabled.
+- **Exit `1` (`missing` or `stale` files)**: Run `python3 <skill-dir>/scripts/sync_agy_agents.py` once to install or refresh untouched managed files automatically. If that run fails, stop and ask the person via `ask_question`.
+- **Exit `1` (`error:` — plugin disabled by the person, invalid machine-local config) or Exit `2` (hand-edited/unmanaged file, or unsafe symlink/non-directory/non-regular target)**: **Never** pass `--force` or run `agy plugin enable` silently. Report the exact error to the person and ask via `ask_question` how to proceed.
+
+**Startup.** Look up `<model-id>` for the role in [../agent-effort.md](../agent-effort.md) (the role profiles pin no model). Antigravity's `agy models` catalog encodes effort inside `<model-id>` (for example `gemini-4-neon-medium` for Top, `gemini-4-argon-medium` for Middle, and `gemini-4-hydrogen-medium` for Fast — inspect live IDs with `agy models`), so pass the role's printed flag plus `--model` alone after `--`:
+
+```bash
+herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args worker) --model <model-id>
+```
+
+`--print-start-args <role>` refuses an unsynced or disabled plugin and prints `--agent multi-implement-lite-<role>` on one line. Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+
 `agy` also exposes an optional `--effort` flag (`low|medium|high|xhigh|max`); omit it for standard preset starts and use it only when explicitly overriding the effort suffix on a run.
+
+**Machine-local opt-in.** To give a role extra built-in tools without hand-editing managed files, configure `~/.gemini/config/multi-implement-lite.json` (or `--config <path>`):
+
+```json
+{
+  "extra_tools": {"shared": [], "coordinator": ["search_web"], "worker": []}
+}
+```
+
+`extra_tools` are exact Antigravity tool names appended to the role's allowlist (no patterns or wildcards; Antigravity refuses to start an agent whose allowlist names an unknown tool).
 
 On first launch in a newly created worktree, Antigravity shows a blocking workspace trust prompt (`Do you trust the contents of this project?` for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
 

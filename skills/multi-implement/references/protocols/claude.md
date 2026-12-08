@@ -8,8 +8,8 @@ Coordinators and workers run as scoped Claude Code agent profiles so each turn c
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
-| `multi-implement:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` (no `Edit`) |
-| `multi-implement:worker` | `Read`, `Edit`, `Write`, `Bash`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` |
+| `multi-implement:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Monitor`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` (no `Edit`) |
+| `multi-implement:worker` | `Read`, `Edit`, `Write`, `Bash`, `Monitor`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` |
 | `multi-implement:diff-review-<lens>` | `Read`, `Grep`, `Glob` (read-only; tier model pinned: `flagship` → `opus`, `fast/balanced` → `sonnet`) |
 | `multi-implement:plan-review-<lens>` | `Read`, `Grep`, `Glob` (read-only; tier model pinned: `flagship` → `opus`, `fast/balanced` → `sonnet`) |
 
@@ -56,6 +56,8 @@ herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>
 `extra_tools` are exact tool names appended to the role's allowlist (built-ins such as `WebSearch`, or `mcp__<server>__<tool>`; no patterns or wildcards). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions. Read-only lens profiles never receive extras.
 
 On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+
+When `herdr agent start` fails with `agent_pane_busy` because the pane's shell is still loading its environment (for example after `direnv allow` or `nix print-dev-env`), use the `Monitor` tool with an `until` loop rather than a foreground `Bash` `sleep` loop to wait for the shell prompt to return before retrying `herdr agent start`.
 
 ## 2. Session Identity
 

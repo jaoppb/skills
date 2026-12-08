@@ -8,8 +8,8 @@ Coordinators and workers run as scoped Claude Code agent profiles so each turn c
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
-| `multi-implement-lite:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Edit`, no `Agent`) |
-| `multi-implement-lite:worker` | `Read`, `Edit`, `Write`, `Bash`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Agent`) |
+| `multi-implement-lite:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Monitor`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Edit`, no `Agent`) |
+| `multi-implement-lite:worker` | `Read`, `Edit`, `Write`, `Bash`, `Monitor`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Agent`) |
 
 **Coordinator self-check (fail loud).** A `--kind claude` coordinator first confirms it is running as its managed profile:
 
@@ -54,6 +54,8 @@ herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>
 `extra_tools` are exact tool names appended to the role's allowlist (built-ins such as `WebSearch`, or `mcp__<server>__<tool>`; no patterns or wildcards). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions.
 
 On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+
+When `herdr agent start` fails with `agent_pane_busy` because the pane's shell is still loading its environment (for example after `direnv allow` or `nix print-dev-env`), use the `Monitor` tool with an `until` loop rather than a foreground `Bash` `sleep` loop to wait for the shell prompt to return before retrying `herdr agent start`.
 
 ## 2. Session Identity
 

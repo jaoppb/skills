@@ -25,7 +25,7 @@ After the first prompt ([worker-prompts.md](worker-prompts.md)), the coordinator
   - `base`: the branch to rebase onto before anything else (`origin/<base>`).
   - `overlap`: `clear`, or the leader task and its merged PR.
   - `context`: where the task's state lives: the issue or plan carrying the written-back `grill-me` decisions, and the brief file when one was used.
-  - `stop`: where the worker stops: local checks and tests, push, `gh pr create`, and `[DONE <task>]`; never merge.
+  - `stop`: where the worker stops: local checks and tests, push, `gh pr create` (with `--reviewer` / `--base` when `REVIEW_REQUIRED` / stacked PRs apply), and `[DONE <task>]`; workers never merge (coordinator owns merge).
 - `[HOLD <task>]`: the worker must not start what `holds` names until a later `[GO <task>]`. It carries `holds` (`implementation` or `push`) and `behind` (the leader task, its branch, and its PR once open). Only a `[GO <task>]` releases a hold.
 
 ### The three `[GO <task>]` cases

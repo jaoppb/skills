@@ -1,6 +1,6 @@
 # Cleaning up finished work
 
-Do this on your own, without being asked, as soon as the person reports that a task's pull request is merged (or you see it merged). The person gave standing permission to remove finished worktrees and their panes, but only ones that pass the proof in step 2; anything that does not pass is kept and raised with the person.
+Do this on your own, without being asked, as soon as you merge a task's pull request (or the person reports it merged / you see it merged). The person gave standing permission to remove finished worktrees and their panes, but only ones that pass the proof in step 2; anything that does not pass is kept and raised with the person. (In `REVIEW_REQUIRED` stacked flows, finished worker agents may already be stopped via `herdr agent stop`, while their worktrees stay until merged onto base and proven here.)
 
 1. **Find what is done.** A task is done when its pull request is merged and its issue is closed (or, for an agent that only did read-only work, when it has reported and nothing more is planned for it). List the worktrees (`ls` the worktree root, `herdr worktree list`, `herdr workspace list`) and match each to its task.
 2. **Prove each worktree is safe to remove before removing it.** Never trust the PR state alone, because a worker can add a commit after the PR was opened (a review fix) that never reached the base branch.

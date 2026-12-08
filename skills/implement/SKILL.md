@@ -1,6 +1,6 @@
 ---
 name: implement
-description: "Implement a single issue, spec, or task end-to-end in one agent session: intake and branch setup, mandatory grill-me interrogation, optional plan-review, implementation with checks and tests, multi-lens diff-review loop via fresh read-only sub-agents until zero blocker and zero material findings, and automated PR creation stopping before merge. Use only when the user explicitly invokes implement or hands over a whole GitHub issue, local spec/plan file, or task to deliver end-to-end as a branch and PR. Do not use for a lightweight single-session workflow without diff-review or plan-review (use implement-lite), ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
+description: "Implement a single issue, spec, or task end-to-end in one agent session: intake and branch setup, mandatory grill-me interrogation, optional plan-review, implementation with checks and tests, multi-lens diff-review loop via fresh read-only sub-agents until zero blocker and zero material findings, and automated PR creation merging when green by default. Use only when the user explicitly invokes implement or hands over a whole GitHub issue, local spec/plan file, or task to deliver end-to-end as a branch and PR. Do not use for a lightweight single-session workflow without diff-review or plan-review (use implement-lite), ad-hoc in-session edits, refactors, or \"write this function\" requests, parallel multi-issue orchestration across Herdr worktrees (use multi-implement), standalone diff/PR reviews without implementing (use diff-review), standalone spec interrogation without implementing (use grill-me), pre-implementation plan/RFC reviews (use plan-review), whole-codebase audits (use codebase-audit), or read-only Q&A and debugging inquiries."
 ---
 
 # Implement
@@ -17,7 +17,8 @@ End-to-end single-session implementation workflow that preserves full engineerin
    - **GitHub issue** (`#N`, URL, or number): fetch the issue body, comments, labels, and linked context (e.g., via `gh issue view`).
    - **Local spec or plan file**: read the target file completely along with any files it references.
    - **Pasted prompt / inline task**: capture the stated goal, constraints, and acceptance criteria from the conversation.
-2. **Read project context:** Read repository rules (`AGENTS.md`, `CLAUDE.md`, or equivalent), build/lint/test commands, and the existing code or docs the task touches.
+2. **Read project context:** Read repository rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, or equivalent), build/lint/test commands, and the existing code or docs the task touches.
+   - **Merge policy & branch protection:** Default is **merge when green**. Detect any repo rule reserving merges to the maintainer (surface it as the default opt-out), allowed merge methods, and whether PR review is required (`REVIEW_REQUIRED`). Let the user opt out to "stop before merge" or override the merge method; if `REVIEW_REQUIRED` is active, ask once for `--reviewer` handle(s) (or none) to pass on PR creation.
 3. **Resume an existing task workspace:** if the current branch or worktree already belongs to this task (named for it, or holding commits that reference it), reuse it instead of re-branching and resume at the first unmet gate, in order: no confirmed `grill-me` decisions → run §2; otherwise, task commits present → §4 verification, then §5. If ownership is ambiguous, ask.
 4. **Otherwise, prepare a clean branch off the latest base branch:**
    - Fetch and branch off the latest base branch (e.g., `origin/main` or the repo default) using a clean branch name such as `feat/<slug>` or `fix/<slug>`.
@@ -53,14 +54,17 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 
 ### 6. PR & handoff
 
-1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`), including `Closes #N` when implementing a GitHub issue.
+1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`), including `Closes #N` when implementing a GitHub issue (and `--reviewer <handles>` if `REVIEW_REQUIRED` reviewer(s) were set at intake).
    - If there is no GitHub remote/`gh` CLI or the user asked to hold locally, keep the approved commits on the branch and report the branch, HEAD SHA, and diff summary.
 2. **Include in the PR body and final handoff:**
    - Concise summary of changes and confirmed scope.
    - Local verification/check results observed after the final commit.
    - `diff-review` summary: approval round, active lenses, and per-lens fixed, rejected (with reason), and deferred (with reason) counts/items.
-3. **Stop before merge:** present the PR URL (or local branch) and approved HEAD commit SHA, and wait for the user to authorize merging. **Never merge automatically.**
-4. **On request only:** watch CI checks or clean up the finished branch/worktree after merge if the user asks. Post-approval commits (CI fixes, PR feedback) follow `diff-review`'s re-review rule before re-reporting readiness.
+3. **Merge when green (default):**
+   - **Opt-out:** if the user opted out to "stop before merge" (or no GitHub remote/`gh` CLI is available), present the PR URL (or local branch) and approved HEAD commit SHA and wait for the user to authorize merging.
+   - **Auto-merge when green:** otherwise, once `diff-review` is approved and required CI checks are green (`gh pr checks <n> --watch`, or immediately after §4 and §5 pass when no CI checks are configured — noting "no CI configured"), merge via `gh pr merge --delete-branch` using the method specified in `AGENTS.md`/`CONTRIBUTING.md` (or the first allowed method: `--merge` > `--squash` > `--rebase`). **Never** use `--admin`, bypass branch protection, or merge a PR that is red, pending, has conflicts, has requested changes, or whose checks were skipped.
+   - **Review required / classifier block:** if `REVIEW_REQUIRED` blocks immediate merge, enable `gh pr merge --auto --delete-branch` (with the allowed method) if auto-merge is enabled on the repo, otherwise stop and present the PR for review. If the host's permission classifier refuses `gh pr merge`, stop and ask the user to merge or allow it (no workarounds).
+4. **On request only:** clean up a finished worktree after merge if the user asks. Post-approval commits (CI fixes, PR feedback) follow `diff-review`'s re-review rule before re-reporting readiness or merging.
 
 ## When to use another skill
 

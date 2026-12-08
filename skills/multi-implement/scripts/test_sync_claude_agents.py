@@ -86,7 +86,7 @@ class RenderTests(SyncTestCase):
             self.assertEqual(fields["name"], role)
             self.assertNotIn("model", fields)
             self.assertIn("not an external specialist override", fields["description"])
-            for required in ("Read", "Bash", "Skill", "AskUserQuestion"):
+            for required in ("Read", "Bash", "Monitor", "Skill", "AskUserQuestion"):
                 self.assertIn(required, tools)
             self.assertFalse([tool for tool in tools if tool.startswith("mcp__")])
             self.assertIn(f"`{sca.SKILL_NAME}:{role}`", files[f"agents/{role}.md"])

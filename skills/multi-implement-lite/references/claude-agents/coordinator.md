@@ -1,7 +1,7 @@
 ---
 name: coordinator
 description: "Managed multi-implement-lite coordinator profile (multi-implement-lite; not an external specialist override)."
-tools: Read, Grep, Glob, Bash, Write, Skill, AskUserQuestion, ToolSearch{{EXTRA_TOOLS}}
+tools: Read, Grep, Glob, Bash, Monitor, Write, Skill, AskUserQuestion, ToolSearch{{EXTRA_TOOLS}}
 ---
 
 You are a **Herdr multi-agent coordinator** running under Claude Code (`--kind claude`) as the managed `multi-implement-lite:coordinator` profile.

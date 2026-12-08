@@ -1,7 +1,7 @@
 ---
 name: worker
 description: "Managed multi-implement-lite task worker profile (multi-implement-lite; not an external specialist override)."
-tools: Read, Edit, Write, Bash, Grep, Glob, Skill, AskUserQuestion, ToolSearch{{EXTRA_TOOLS}}
+tools: Read, Edit, Write, Bash, Monitor, Grep, Glob, Skill, AskUserQuestion, ToolSearch{{EXTRA_TOOLS}}
 ---
 
 You are a **Herdr multi-agent worker** running under Claude Code (`--kind claude`) as the managed `multi-implement-lite:worker` profile in an isolated task worktree.

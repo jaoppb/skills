@@ -10,20 +10,30 @@ Usage:
                                 [--opus-model <slug>] [--sonnet-model <slug>]
                                 [--models-json <path>] [--allow-auto-fallback]
                                 [--print-models]
+                                [--print-start-args {coordinator,worker}]
+                                [--mcp NAME ...]
 
 Renders and installs the namespaced Kiro custom agent profiles managed by
-multi-implement (`multi-implement-coordinator.md`, `multi-implement-worker.md`, read-only
+multi-implement (`multi-implement-coordinator.md`, `multi-implement-worker.md`,
+one `multi-implement-worker-<mcp>.md` per entry in `mcps`, read-only
 `diff-review-<lens>.md` wrappers embedding `diff-review/references/reviewer-contract.md`
 and `diff-review/references/lenses/<lens>.md`, and read-only `plan-review-<lens>.md`
 wrappers embedding `plan-review/references/reviewer-contract.md` and
 `plan-review/references/lenses/<lens>.md`) into `~/.kiro/agents/` without
 touching task git worktrees or non-namespaced user agents.
 
-Optional per-machine extra tools (such as MCP servers `@<server>`) can be
-configured in `<out-dir>/../multi-implement.json` (default
-`~/.kiro/multi-implement.json`, or `--config <path>`) under
-`{"extra_tools": {"shared": [...], "coordinator": [...], "worker": [...]}}`
-for `multi-implement-coordinator.md` and `multi-implement-worker.md`.
+`--print-start-args <role>` verifies the managed profiles are synced and prints
+the startup flags for that role on one line (`chat --agent multi-implement-<role>`).
+For `worker`, `--mcp <name>...` selects `multi-implement-worker-<name>` (or
+auto-writes `multi-implement-worker+<sorted-names>.md` when combining multiple MCPs).
+
+Optional per-machine extra tools and per-task MCP profiles can be configured in
+`<out-dir>/../multi-implement.json` (default `~/.kiro/multi-implement.json`, or
+`--config <path>`):
+
+    {"extra_tools": {"shared": [...], "coordinator": [...], "worker": [...]},
+     "mcps": {"figma": {"extra_tools": [...], "allowed_tools": [...],
+                        "mcp_servers": {...}, "include_mcp_json": true}}}
 
 Each managed `.md` file embeds an HTML provenance comment immediately after its
 YAML frontmatter (`<!-- multi-implement-managed: sha256=<digest> -->`; no
@@ -57,13 +67,18 @@ DEFAULT_PLAN_REVIEW_DIR = SKILL_DIR.parent / "plan-review"
 DEFAULT_OUT_DIR = Path.home() / ".kiro" / "agents"
 CONFIG_FILENAME = "multi-implement.json"
 BASE_AGENT_TOOLS = frozenset({"read", "write", "shell", "subagent"})
-CONFIG_TOP_KEYS = frozenset({"extra_tools"})
-EXTRA_TOOLS_KEYS = frozenset({"shared", "coordinator", "worker"})
+ROLES = ("coordinator", "worker")
+CONFIG_TOP_KEYS = frozenset({"extra_tools", "mcps"})
+EXTRA_TOOLS_KEYS = frozenset({"shared", *ROLES})
+MCP_ENTRY_KEYS = frozenset({"extra_tools", "allowed_tools", "mcp_servers", "include_mcp_json"})
 
 MODEL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 TOOL_ID_RE = re.compile(
     r"^(?:@[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?|[A-Za-z0-9][A-Za-z0-9._-]*)$"
 )
+MCP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
+MCP_SERVER_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+SAFE_YAML_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 LENS_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 LENS_TIER_RE = re.compile(r"^-\s*\*\*Tier\*\*:\s*`(flagship|fast/balanced)`\s*$", re.M)
 PROVENANCE_RE = re.compile(
@@ -105,14 +120,15 @@ def resolve_config_path(out_dir: Path, config_path: Path | None) -> tuple[Path, 
     return resolved_out.parent / CONFIG_FILENAME, False
 
 
-def load_extra_tools(config_path: Path, *, required: bool) -> tuple[list[str], list[str]]:
-    """Load and validate (coordinator_tools, worker_tools) from multi-implement.json."""
+def load_config(config_path: Path, *, required: bool) -> dict[str, object]:
+    """Load and validate extra_tools and mcps from multi-implement.json."""
+    empty: dict[str, object] = {"coordinator": [], "worker": [], "mcps": {}}
     try:
         raw = config_path.read_text(encoding="utf-8")
     except FileNotFoundError as err:
         if required:
             raise SyncError(f"config file not found: '{config_path}'") from err
-        return [], []
+        return empty
     except (OSError, UnicodeDecodeError) as err:
         raise SyncError(f"cannot read config file '{config_path}': {err}") from err
 
@@ -139,7 +155,7 @@ def load_extra_tools(config_path: Path, *, required: bool) -> tuple[list[str], l
         )
 
     parsed: dict[str, list[str]] = {}
-    for key in ("shared", "coordinator", "worker"):
+    for key in ("shared", *ROLES):
         raw_list = extra_tools.get(key, [])
         if not isinstance(raw_list, list):
             raise SyncError(f"'extra_tools.{key}' in '{config_path}' must be a JSON array")
@@ -148,10 +164,81 @@ def load_extra_tools(config_path: Path, *, required: bool) -> tuple[list[str], l
             for item in raw_list
         ]
 
-    return (
-        list(dict.fromkeys(parsed["shared"] + parsed["coordinator"])),
-        list(dict.fromkeys(parsed["shared"] + parsed["worker"])),
-    )
+    mcps_block = payload.get("mcps", {})
+    if not isinstance(mcps_block, dict):
+        raise SyncError(f"'mcps' in '{config_path}' must be a JSON object")
+
+    mcps: dict[str, dict[str, object]] = {}
+    for mcp_name, entry in mcps_block.items():
+        if not isinstance(mcp_name, str) or not MCP_NAME_RE.match(mcp_name):
+            raise SyncError(f"invalid MCP name in '{config_path}': {mcp_name!r}")
+        if not isinstance(entry, dict):
+            raise SyncError(f"'mcps.{mcp_name}' in '{config_path}' must be a JSON object")
+        unknown_entry = sorted(set(entry) - MCP_ENTRY_KEYS)
+        if unknown_entry:
+            raise SyncError(
+                f"unknown key(s) in 'mcps.{mcp_name}' of '{config_path}': {', '.join(unknown_entry)}"
+            )
+
+        mcp_extra_tools = entry.get("extra_tools", [])
+        if not isinstance(mcp_extra_tools, list):
+            raise SyncError(
+                f"'mcps.{mcp_name}.extra_tools' in '{config_path}' must be a JSON array"
+            )
+        validated_extra_tools = list(
+            dict.fromkeys(
+                validate_tool_id(item, f"{config_path} (mcps.{mcp_name}.extra_tools)")
+                for item in mcp_extra_tools
+            )
+        )
+
+        mcp_allowed_tools = entry.get("allowed_tools", [])
+        if not isinstance(mcp_allowed_tools, list):
+            raise SyncError(
+                f"'mcps.{mcp_name}.allowed_tools' in '{config_path}' must be a JSON array"
+            )
+        validated_allowed_tools = list(
+            dict.fromkeys(
+                validate_tool_id(item, f"{config_path} (mcps.{mcp_name}.allowed_tools)")
+                for item in mcp_allowed_tools
+            )
+        )
+
+        mcp_servers = entry.get("mcp_servers", {})
+        if not isinstance(mcp_servers, dict):
+            raise SyncError(
+                f"'mcps.{mcp_name}.mcp_servers' in '{config_path}' must be a JSON object"
+            )
+        validated_servers: dict[str, dict[str, object]] = {}
+        for srv_name, srv_cfg in mcp_servers.items():
+            if not isinstance(srv_name, str) or not MCP_SERVER_NAME_RE.match(srv_name):
+                raise SyncError(
+                    f"invalid server name in 'mcps.{mcp_name}.mcp_servers' of '{config_path}': {srv_name!r}"
+                )
+            if not isinstance(srv_cfg, dict):
+                raise SyncError(
+                    f"'mcps.{mcp_name}.mcp_servers.{srv_name}' in '{config_path}' must be a JSON object"
+                )
+            validated_servers[srv_name] = srv_cfg
+
+        include_mcp_json = entry.get("include_mcp_json", False)
+        if not isinstance(include_mcp_json, bool):
+            raise SyncError(
+                f"'mcps.{mcp_name}.include_mcp_json' in '{config_path}' must be a JSON boolean"
+            )
+
+        mcps[mcp_name] = {
+            "extra_tools": validated_extra_tools,
+            "allowed_tools": validated_allowed_tools,
+            "mcp_servers": validated_servers,
+            "include_mcp_json": include_mcp_json,
+        }
+
+    return {
+        "coordinator": list(dict.fromkeys(parsed["shared"] + parsed["coordinator"])),
+        "worker": list(dict.fromkeys(parsed["shared"] + parsed["worker"])),
+        "mcps": mcps,
+    }
 
 
 def format_extra_tools(tools: Iterable[str], *, source: str) -> str:
@@ -165,6 +252,69 @@ def format_extra_tools(tools: Iterable[str], *, source: str) -> str:
         seen.add(tool)
         lines.append(f'\n  - "{tool}"')
     return "".join(lines)
+
+
+def _yaml_key(key: str) -> str:
+    return key if SAFE_YAML_KEY_RE.match(key) else json.dumps(key)
+
+
+def _format_yaml_value(value: object, indent: int) -> str:
+    pad = "  " * indent
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value)
+    if isinstance(value, list):
+        if not value:
+            return "[]"
+        lines: list[str] = []
+        for item in value:
+            rendered = _format_yaml_value(item, indent + 1)
+            if isinstance(item, dict) and item:
+                lines.append(f"\n{pad}- {rendered.lstrip()}")
+            elif isinstance(item, list) and item:
+                lines.append(f"\n{pad}-{rendered}")
+            else:
+                lines.append(f"\n{pad}- {rendered}")
+        return "".join(lines)
+    if isinstance(value, dict):
+        if not value:
+            return "{}"
+        lines = []
+        for k, v in value.items():
+            key_str = _yaml_key(str(k))
+            rendered = _format_yaml_value(v, indent + 1)
+            if (isinstance(v, dict) and v) or (isinstance(v, list) and v):
+                lines.append(f"\n{pad}{key_str}:{rendered}")
+            else:
+                lines.append(f"\n{pad}{key_str}: {rendered}")
+        return "".join(lines)
+    raise SyncError(f"unsupported YAML value type: {type(value).__name__}")
+
+
+def format_worker_extra_frontmatter(
+    *,
+    allowed_tools: Iterable[str] = (),
+    mcp_servers: dict[str, dict[str, object]] | None = None,
+    include_mcp_json: bool = False,
+    source: str,
+) -> str:
+    """Format optional allowedTools, mcpServers, and includeMcpJson YAML frontmatter."""
+    parts: list[str] = []
+    unique_allowed = list(dict.fromkeys(validate_tool_id(t, source) for t in allowed_tools))
+    if unique_allowed:
+        parts.append("\nallowedTools:")
+        for tool in unique_allowed:
+            parts.append(f'\n  - "{tool}"')
+    if mcp_servers:
+        parts.append(f"\nmcpServers:{_format_yaml_value(mcp_servers, 1)}")
+    if include_mcp_json:
+        parts.append("\nincludeMcpJson: true")
+    return "".join(parts)
 
 
 def extract_model_ids(payload: object) -> list[str]:
@@ -411,6 +561,38 @@ def render_with_provenance(template: str, values: dict[str, str]) -> str:
     return f"{header}<!-- multi-implement-managed: sha256={digest} -->\n{rest}"
 
 
+def _merge_mcp_entries(
+    names: Iterable[str],
+    mcps: dict[str, dict[str, object]],
+) -> dict[str, object]:
+    """Merge selected mcps.<name> entries, failing loud on conflicting mcp_servers keys."""
+    extra_tools: list[str] = []
+    allowed_tools: list[str] = []
+    mcp_servers: dict[str, dict[str, object]] = {}
+    include_mcp_json = False
+    ordered_names = list(names)
+    for name in ordered_names:
+        cfg = mcps[name]
+        extra_tools.extend(cfg.get("extra_tools", ()))  # type: ignore[arg-type]
+        allowed_tools.extend(cfg.get("allowed_tools", ()))  # type: ignore[arg-type]
+        if cfg.get("include_mcp_json"):
+            include_mcp_json = True
+        servers = cfg.get("mcp_servers", {})
+        if isinstance(servers, dict):
+            for srv_name, srv_cfg in servers.items():
+                if srv_name in mcp_servers and mcp_servers[srv_name] != srv_cfg:
+                    raise SyncError(
+                        f"conflicting mcp_servers definition for '{srv_name}' across MCPs {', '.join(ordered_names)}"
+                    )
+                mcp_servers[srv_name] = srv_cfg
+    return {
+        "extra_tools": list(dict.fromkeys(extra_tools)),
+        "allowed_tools": list(dict.fromkeys(allowed_tools)),
+        "mcp_servers": mcp_servers,
+        "include_mcp_json": include_mcp_json,
+    }
+
+
 def build_expected_profiles(
     *,
     opus_model: str,
@@ -420,10 +602,13 @@ def build_expected_profiles(
     templates_dir: Path = TEMPLATES_DIR,
     coordinator_extra_tools: Iterable[str] = (),
     worker_extra_tools: Iterable[str] = (),
+    mcps: dict[str, dict[str, object]] | None = None,
+    mcp_combos: Iterable[tuple[str, ...]] = (),
 ) -> dict[str, str]:
     """Render all managed Kiro custom agent files in memory."""
     validate_model_id(opus_model, "opus_model")
     validate_model_id(sonnet_model, "sonnet_model")
+    mcps = mcps or {}
 
     coord_tpl_path = templates_dir / "multi-implement-coordinator.md"
     worker_tpl_path = templates_dir / "multi-implement-worker.md"
@@ -457,15 +642,68 @@ def build_expected_profiles(
 
     common = {"OPUS_MODEL": opus_model, "SONNET_MODEL": sonnet_model}
     coord_extras = format_extra_tools(coordinator_extra_tools, source="coordinator_extra_tools")
-    worker_extras = format_extra_tools(worker_extra_tools, source="worker_extra_tools")
+    worker_base_list = list(worker_extra_tools)
+    worker_extras = format_extra_tools(worker_base_list, source="worker_extra_tools")
     profiles: dict[str, str] = {
         "multi-implement-coordinator.md": render_with_provenance(
             coord_tpl, {**common, "EXTRA_TOOLS": coord_extras}
         ),
         "multi-implement-worker.md": render_with_provenance(
-            worker_tpl, {**common, "EXTRA_TOOLS": worker_extras}
+            worker_tpl,
+            {
+                **common,
+                "PROFILE_NAME": "multi-implement-worker",
+                "EXTRA_TOOLS": worker_extras,
+                "EXTRA_FRONTMATTER": "",
+            },
         ),
     }
+
+    for mcp_name, mcp_cfg in sorted(mcps.items()):
+        profile_name = f"multi-implement-worker-{mcp_name}"
+        extras = format_extra_tools(
+            [*worker_base_list, *mcp_cfg.get("extra_tools", ())],  # type: ignore[misc]
+            source=f"mcps.{mcp_name}.extra_tools",
+        )
+        extra_fm = format_worker_extra_frontmatter(
+            allowed_tools=mcp_cfg.get("allowed_tools", ()),  # type: ignore[arg-type]
+            mcp_servers=mcp_cfg.get("mcp_servers"),  # type: ignore[arg-type]
+            include_mcp_json=bool(mcp_cfg.get("include_mcp_json", False)),
+            source=f"mcps.{mcp_name}.allowed_tools",
+        )
+        profiles[f"{profile_name}.md"] = render_with_provenance(
+            worker_tpl,
+            {
+                **common,
+                "PROFILE_NAME": profile_name,
+                "EXTRA_TOOLS": extras,
+                "EXTRA_FRONTMATTER": extra_fm,
+            },
+        )
+
+    for combo in mcp_combos:
+        sorted_combo = tuple(sorted(dict.fromkeys(combo)))
+        profile_name = "multi-implement-worker+" + "+".join(sorted_combo)
+        merged = _merge_mcp_entries(sorted_combo, mcps)
+        extras = format_extra_tools(
+            [*worker_base_list, *merged["extra_tools"]],  # type: ignore[misc]
+            source=f"mcp combo {sorted_combo}",
+        )
+        extra_fm = format_worker_extra_frontmatter(
+            allowed_tools=merged["allowed_tools"],  # type: ignore[arg-type]
+            mcp_servers=merged["mcp_servers"],  # type: ignore[arg-type]
+            include_mcp_json=bool(merged["include_mcp_json"]),
+            source=f"mcp combo {sorted_combo} allowed_tools",
+        )
+        profiles[f"{profile_name}.md"] = render_with_provenance(
+            worker_tpl,
+            {
+                **common,
+                "PROFILE_NAME": profile_name,
+                "EXTRA_TOOLS": extras,
+                "EXTRA_FRONTMATTER": extra_fm,
+            },
+        )
 
     for prefix, template, lenses, contract in (
         ("diff-review", diff_lens_template, diff_lenses, diff_contract),
@@ -648,6 +886,63 @@ def sync_profiles(
     return 0
 
 
+def resolve_selected_mcps(
+    requested: Iterable[str],
+    mcps: dict[str, dict[str, object]],
+    config_path: Path,
+) -> list[str]:
+    selected = list(dict.fromkeys(requested))
+    for name in selected:
+        if not MCP_NAME_RE.match(name):
+            raise SyncError(f"invalid --mcp name: {name!r}")
+        if name not in mcps:
+            raise SyncError(f"unknown MCP '{name}' (not defined in mcps of '{config_path}')")
+    return selected
+
+
+def start_args(
+    role: str,
+    expected: dict[str, str],
+    *,
+    out_dir: Path,
+    profile_name: str | None = None,
+    auto_write_filename: str | None = None,
+) -> str:
+    """Verify managed profiles are synced and return one-line startup flags for a role."""
+    if role not in ROLES:
+        raise SyncError(f"unknown role: {role!r}")
+    target_profile = profile_name or f"multi-implement-{role}"
+    if out_dir.is_symlink() or (out_dir.exists() and not out_dir.is_dir()):
+        raise SyncError(
+            f"managed profiles in '{out_dir}' are not synced; run sync_kiro_agents.py --check first"
+        )
+    statuses = {
+        filename: inspect_target(out_dir / filename, expected[filename])
+        for filename in sorted(expected)
+    }
+    not_ok = [
+        filename
+        for filename, (status, _) in statuses.items()
+        if status != "ok" and filename != auto_write_filename
+    ]
+    if not_ok:
+        raise SyncError(
+            f"managed profiles in '{out_dir}' are not synced ({', '.join(not_ok)}); "
+            "run sync_kiro_agents.py --check first"
+        )
+    if auto_write_filename is not None:
+        combo_status, detail = statuses[auto_write_filename]
+        if combo_status in ("conflict", "unsafe"):
+            raise SyncError(f"cannot auto-write '{out_dir / auto_write_filename}': {detail}")
+        if combo_status in ("missing", "stale"):
+            atomic_write(
+                out_dir / auto_write_filename,
+                expected[auto_write_filename],
+                current_file_mode(),
+            )
+    return f"chat --agent {target_profile}"
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -711,6 +1006,19 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print resolved {'opus': ..., 'sonnet': ...} JSON to stdout and exit",
     )
+    parser.add_argument(
+        "--print-start-args",
+        choices=ROLES,
+        metavar="ROLE",
+        help="verify managed profiles are synced and print one role's startup flags (coordinator or worker)",
+    )
+    parser.add_argument(
+        "--mcp",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="enable an entry from config mcps.<NAME> for worker (repeatable)",
+    )
     return parser
 
 
@@ -728,18 +1036,43 @@ def main(argv: list[str] | None = None) -> int:
             return 0
 
         config_path, config_required = resolve_config_path(args.out_dir, args.config)
-        coord_extra_tools, worker_extra_tools = load_extra_tools(
-            config_path, required=config_required
-        )
+        config = load_config(config_path, required=config_required)
+        mcps: dict[str, dict[str, object]] = config["mcps"]  # type: ignore[assignment]
+        selected_mcps = resolve_selected_mcps(args.mcp, mcps, config_path)
+        if selected_mcps and args.print_start_args == "coordinator":
+            raise SyncError("--mcp is only supported with --print-start-args worker")
+        combos = (tuple(sorted(selected_mcps)),) if len(selected_mcps) >= 2 else ()
 
         expected = build_expected_profiles(
             opus_model=opus_model,
             sonnet_model=sonnet_model,
             diff_review_dir=args.diff_review_dir,
             plan_review_dir=args.plan_review_dir,
-            coordinator_extra_tools=coord_extra_tools,
-            worker_extra_tools=worker_extra_tools,
+            coordinator_extra_tools=config["coordinator"],  # type: ignore[arg-type]
+            worker_extra_tools=config["worker"],  # type: ignore[arg-type]
+            mcps=mcps,
+            mcp_combos=combos,
         )
+        if args.print_start_args:
+            role = args.print_start_args
+            profile_name: str | None = None
+            auto_write_filename: str | None = None
+            if selected_mcps:
+                if len(selected_mcps) == 1:
+                    profile_name = f"multi-implement-worker-{selected_mcps[0]}"
+                else:
+                    profile_name = "multi-implement-worker+" + "+".join(sorted(selected_mcps))
+                    auto_write_filename = f"{profile_name}.md"
+            print(
+                start_args(
+                    role,
+                    expected,
+                    out_dir=args.out_dir,
+                    profile_name=profile_name,
+                    auto_write_filename=auto_write_filename,
+                )
+            )
+            return 0
         return sync_profiles(
             expected,
             out_dir=args.out_dir,

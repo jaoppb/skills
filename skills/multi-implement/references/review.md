@@ -22,7 +22,7 @@ Once approved and project checks pass, the worker automatically pushes the branc
 ## The coordinator
 
 - Check the PR and claim: verify with `gh pr view`, confirm the approved HEAD matches the PR commit, and verify all assigned `lenses` are accounted for in the `[DONE]` summary.
-- Monitor CI checks until green, then present the pull request to the person for merge authorization. Merging remains strictly the person's decision. If CI fails, the worker fixes it and, if code/docs changed, runs another delta review round.
+- Monitor CI checks until green, then follow the run's confirmed PR merge/review policy ([coordinator-rules.md](coordinator-rules.md)): merge when green, present to the person for review without stacking, or verify external reviewer assignment and manage `gh stack` downstream tasks. If CI fails, the worker fixes it and, if code/docs changed, runs another delta review round.
 - Put this rule and the task's `lenses: [<baseline>, ...]` in every worker's first prompt (see [worker-prompts.md](worker-prompts.md)), in the task brief even when the brief is a file.
 
 ## Optional pre-run `plan-review` (coordinator)

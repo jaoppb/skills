@@ -42,18 +42,29 @@ Handle the exit code strictly:
 herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker) --model <model-id> --effort <effort>
 ```
 
-`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement:<role> --strict-mcp-config` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement:<role> --strict-mcp-config` on one line (plus `--mcp-config <path>...` for an opted-in role). For `worker`, pass `--mcp <name>...` (for any task with `mcp: [...]` in the dependency graph) to select `multi-implement:worker-<name>` (or auto-write `multi-implement:worker+<sorted-names>` when combining multiple MCPs; validated by `--check --mcp <name>...`) and append that entry's `--mcp-config` and companion `--plugin-dir` flags for this spawn only. Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
 
-**Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role extra tools or MCP servers without hand-editing managed files, configure `~/.claude/multi-implement.json` (or `--config <path>`):
+**Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role or per-task MCP profile extra tools, MCP servers, or companion plugins without hand-editing managed files, configure `~/.claude/multi-implement.json` (or `--config <path>`):
 
 ```json
 {
   "extra_tools": {"shared": [], "coordinator": ["mcp__tracker__get_issue"], "worker": []},
-  "mcp_config": {"shared": [], "coordinator": ["~/.claude/mcp/tracker.json"], "worker": []}
+  "mcp_config": {"shared": [], "coordinator": ["~/.claude/mcp/tracker.json"], "worker": []},
+  "mcps": {
+    "figma": {
+      "mcp_config": ["~/.claude/multi-implement/figma.mcp.json"],
+      "extra_tools": ["mcp__figma__*"],
+      "plugin_dir": ["~/.claude/plugins/cache/claude-plugins-official/figma/*"]
+    }
+  }
 }
 ```
 
-`extra_tools` are exact tool names appended to the role's allowlist (built-ins such as `WebSearch`, or `mcp__<server>__<tool>`; no patterns or wildcards). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions. Read-only lens profiles never receive extras.
+`extra_tools` are tool names appended to the profile's allowlist (built-ins such as `WebSearch`, exact `mcp__<server>__<tool>`, or server-level wildcards `mcp__<server>__*`; bare `*` and arbitrary globs are rejected). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions. `plugin_dir` are companion plugin directories (supporting a `*` version glob resolved to the newest matching directory, failing loud if none match) emitted as extra `--plugin-dir` flags. Read-only lens profiles never receive extras.
+
+**Running-worker MCP recovery.** Once a worker has started with `--strict-mcp-config`, a new MCP server or tool allowlist **cannot** be enabled from inside its pane:
+- If the server is **already configured** in the worker's profile (for example an expired OAuth sign-in), ask the person to run `/mcp` in the worker's pane and sign in again; the tools connect in the running session with no restart.
+- If the server or tool allowlist was **not configured** at spawn time, record the worker's Claude session UUID (`agent_session.value` from `herdr agent get <name>`), stop the worker, and restart it with `-- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker --mcp <name>...) --model <model-id> --effort <effort> --resume <session-uuid>`.
 
 On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
 

@@ -339,5 +339,145 @@ class StartArgsTests(SyncTestCase):
         self.assertIn("shell-special", err)
 
 
+class PerTaskMcpTests(SyncTestCase):
+    def make_mcp_fixture(self) -> tuple[Path, Path, Path, Path, Path]:
+        figma_mcp = self.root / "figma.mcp.json"
+        linear_mcp = self.root / "linear.mcp.json"
+        figma_mcp.write_text("{}", encoding="utf-8")
+        linear_mcp.write_text("{}", encoding="utf-8")
+
+        cache_root = self.root / "plugins" / "figma"
+        (cache_root / "2.2.211").mkdir(parents=True)
+        (cache_root / "2.10.0").mkdir(parents=True)
+        linear_plugin = self.root / "plugins" / "linear"
+        linear_plugin.mkdir(parents=True)
+
+        config = self.root / "config.json"
+        config.write_text(
+            json.dumps(
+                {
+                    "extra_tools": {"worker": ["WebSearch"]},
+                    "mcps": {
+                        "figma": {
+                            "mcp_config": [str(figma_mcp)],
+                            "extra_tools": ["mcp__figma__*"],
+                            "plugin_dir": [str(cache_root / "*")],
+                        },
+                        "linear": {
+                            "mcp_config": [str(linear_mcp)],
+                            "extra_tools": ["mcp__linear__get_issue"],
+                            "plugin_dir": [str(linear_plugin)],
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        return config, figma_mcp, linear_mcp, cache_root / "2.10.0", linear_plugin
+
+    def test_wildcard_allowed_only_for_server_prefix(self) -> None:
+        self.assertEqual(sca.validate_tool_id("mcp__figma__*", "test"), "mcp__figma__*")
+        for bad in ("*", "mcp__*", "mcp__figma__*extra", "Read*"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(sca.SyncError, "invalid tool identifier"):
+                    sca.validate_tool_id(bad, "test")
+
+    def test_mcps_config_validation_and_glob_errors(self) -> None:
+        bad_cases = {
+            "must be a JSON object": {"mcps": []},
+            "invalid MCP name": {"mcps": {"Bad_Name": {}}},
+            "unknown key": {"mcps": {"figma": {"nope": []}}},
+            "not found or not a directory": {"mcps": {"figma": {"plugin_dir": [str(self.root / "missing")]}}},
+            "matched no directory": {"mcps": {"figma": {"plugin_dir": [str(self.root / "missing-*")]}}},
+        }
+        for message, payload in bad_cases.items():
+            with self.subTest(message=message):
+                path = self.root / "bad.json"
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(sca.SyncError, message):
+                    sca.load_config(path, required=True)
+
+    def test_single_mcp_profile_is_synced_checked_and_isolated(self) -> None:
+        config, figma_mcp, _, figma_plugin_2_10, _ = self.make_mcp_fixture()
+        self.assertEqual(self.cli("--config", str(config))[0], 0)
+        self.assertEqual(self.cli("--config", str(config), "--check")[0], 0)
+
+        worker_tools = frontmatter((self.out_dir / "agents" / "worker.md").read_text("utf-8"))["tools"]
+        self.assertNotIn("mcp__figma__*", worker_tools)
+
+        figma_text = (self.out_dir / "agents" / "worker-figma.md").read_text("utf-8")
+        figma_fields = frontmatter(figma_text)
+        self.assertEqual(figma_fields["name"], "worker-figma")
+        self.assertIn("`multi-implement:worker-figma`", figma_text)
+        self.assertIn("mcp__figma__*", figma_fields["tools"].split(", "))
+        self.assertIn("WebSearch", figma_fields["tools"].split(", "))
+
+        code, out, err = self.cli("--config", str(config), "--print-start-args", "worker", "--mcp", "figma")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            out,
+            f"--plugin-dir {self.out_dir} --agent {sca.SKILL_NAME}:worker-figma "
+            f"--strict-mcp-config --mcp-config {figma_mcp} --plugin-dir {figma_plugin_2_10}\n",
+        )
+
+    def test_multi_mcp_combo_auto_writes_and_checks(self) -> None:
+        config, figma_mcp, linear_mcp, figma_plugin_2_10, linear_plugin = self.make_mcp_fixture()
+        self.assertEqual(self.cli("--config", str(config))[0], 0)
+
+        # Combo profile is not created until requested; --check --mcp ... reports missing.
+        code, out, _ = self.cli("--config", str(config), "--check", "--mcp", "figma", "--mcp", "linear")
+        self.assertEqual(code, 1)
+        self.assertIn("worker+figma+linear.md", out)
+
+        # --print-start-args auto-writes worker+figma+linear.md (sorted order regardless of flag order).
+        code, out, err = self.cli(
+            "--config", str(config), "--print-start-args", "worker", "--mcp", "linear", "--mcp", "figma"
+        )
+        self.assertEqual(code, 0, err)
+        combo_path = self.out_dir / "agents" / "worker+figma+linear.md"
+        self.assertTrue(combo_path.is_file())
+        combo_fields = frontmatter(combo_path.read_text("utf-8"))
+        self.assertEqual(combo_fields["name"], "worker+figma+linear")
+        self.assertIn("mcp__figma__*", combo_fields["tools"].split(", "))
+        self.assertIn("mcp__linear__get_issue", combo_fields["tools"].split(", "))
+        self.assertEqual(
+            out,
+            f"--plugin-dir {self.out_dir} --agent {sca.SKILL_NAME}:worker+figma+linear "
+            f"--strict-mcp-config --mcp-config {linear_mcp} {figma_mcp} "
+            f"--plugin-dir {linear_plugin} --plugin-dir {figma_plugin_2_10}\n",
+        )
+
+        # Now --check --mcp figma --mcp linear passes.
+        self.assertEqual(
+            self.cli("--config", str(config), "--check", "--mcp", "figma", "--mcp", "linear")[0], 0
+        )
+
+        # Hand-edited combo profile is never silently overwritten by --print-start-args.
+        combo_path.write_text(combo_path.read_text("utf-8") + "\nedited\n", encoding="utf-8")
+        code, _, err = self.cli(
+            "--config", str(config), "--print-start-args", "worker", "--mcp", "figma", "--mcp", "linear"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("hand-edited", err)
+
+    def test_mcp_errors_for_coordinator_unknown_and_unsynced(self) -> None:
+        config, *_ = self.make_mcp_fixture()
+        # Unsynced base plugin refuses even with multi-MCP combo.
+        code, _, err = self.cli(
+            "--config", str(config), "--print-start-args", "worker", "--mcp", "figma", "--mcp", "linear"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("is not synced", err)
+
+        self.cli("--config", str(config))
+        code, _, err = self.cli("--config", str(config), "--print-start-args", "coordinator", "--mcp", "figma")
+        self.assertEqual(code, 1)
+        self.assertIn("only supported with --print-start-args worker", err)
+
+        code, _, err = self.cli("--config", str(config), "--print-start-args", "worker", "--mcp", "unknown")
+        self.assertEqual(code, 1)
+        self.assertIn("unknown MCP 'unknown'", err)
+
+
 if __name__ == "__main__":
     unittest.main()

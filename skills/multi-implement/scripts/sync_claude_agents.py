@@ -7,31 +7,40 @@ Usage:
                                   [--config ~/.claude/<skill>.json]
                                   [--<review-skill>-dir <path>]
                                   [--print-start-args {coordinator,worker}]
+                                  [--mcp NAME ...]
 
 Renders the Claude Code custom agent profiles managed by this skill
-(`coordinator`, `worker`, and one read-only `<review-skill>-<lens>` wrapper per
-lens of each companion review skill in `REVIEW_SKILLS`, embedding that skill's
-`references/reviewer-contract.md` and `references/lenses/<lens>.md`) as a
-Claude Code plugin named after the skill (`.claude-plugin/plugin.json` plus
-`agents/*.md`) under `~/.claude/<skill>/plugin/`. The plugin is loaded per
-session with `--plugin-dir`, so nothing is written to `~/.claude/agents/` or
-into task git worktrees, and no other Claude session sees the profiles.
+(`coordinator`, `worker`, one `worker-<mcp>` per entry in `mcps`, and one
+read-only `<review-skill>-<lens>` wrapper per lens of each companion review
+skill in `REVIEW_SKILLS`, embedding that skill's `references/reviewer-contract.md`
+and `references/lenses/<lens>.md`) as a Claude Code plugin named after the
+skill (`.claude-plugin/plugin.json` plus `agents/*.md`) under
+`~/.claude/<skill>/plugin/`. The plugin is loaded per session with
+`--plugin-dir`, so nothing is written to `~/.claude/agents/` or into task git
+worktrees, and no other Claude session sees the profiles.
 
 `--print-start-args <role>` verifies the plugin is synced and prints the
 startup flags for that role on one line
 (`--plugin-dir <out-dir> --agent <skill>:<role> --strict-mcp-config`, plus
 `--mcp-config <path>...` when the machine-local config opts that role in).
+For `worker`, `--mcp <name>...` selects `worker-<name>` (or auto-writes
+`worker+<sorted-names>` when combining multiple MCPs) and appends the named
+entries' `--mcp-config` and companion `--plugin-dir` flags.
 
 Optional per-machine extras live in `<out-dir>/../../<skill>.json` (default
 `~/.claude/<skill>.json`, or `--config <path>`):
 
     {"extra_tools": {"shared": [], "coordinator": [], "worker": []},
-     "mcp_config":  {"shared": [], "coordinator": [], "worker": []}}
+     "mcp_config":  {"shared": [], "coordinator": [], "worker": []},
+     "mcps": {"figma": {"mcp_config": [], "extra_tools": [], "plugin_dir": []}}}
 
-`extra_tools` are exact tool names appended to the role's `tools` allowlist
-(built-ins such as `WebSearch`, or `mcp__<server>__<tool>`). `mcp_config` are
-paths to MCP JSON files the person maintains; they are only checked for
-existence and passed through as `--mcp-config` flags, never read or copied.
+`extra_tools` are tool names appended to the role's `tools` allowlist
+(built-ins such as `WebSearch`, `mcp__<server>__<tool>`, or server-level
+wildcards `mcp__<server>__*`). `mcp_config` are paths to MCP JSON files the
+person maintains; they are only checked for existence and passed through as
+`--mcp-config` flags, never read or copied. `plugin_dir` are companion plugin
+directories (supporting a `*` version glob resolved to the newest matching
+directory) emitted as extra `--plugin-dir` flags.
 
 Each managed `.md` file embeds an HTML provenance comment immediately after its
 YAML frontmatter (`<!-- <skill>-managed: sha256=<digest> -->`).
@@ -46,6 +55,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -65,13 +75,18 @@ TEMPLATES_DIR = SKILL_DIR / "references" / "claude-agents"
 DEFAULT_OUT_DIR = Path.home() / ".claude" / SKILL_NAME / "plugin"
 CONFIG_FILENAME = f"{SKILL_NAME}.json"
 ROLES = ("coordinator", "worker")
-CONFIG_KEYS = frozenset({"extra_tools", "mcp_config"})
+CONFIG_KEYS = frozenset({"extra_tools", "mcp_config", "mcps"})
 CONFIG_ROLE_KEYS = frozenset({"shared", *ROLES})
+MCP_ENTRY_KEYS = frozenset({"extra_tools", "mcp_config", "plugin_dir"})
 TIER_MODELS = {"flagship": "opus", "fast/balanced": "sonnet"}
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
 
-TOOL_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
+TOOL_ID_RE = re.compile(
+    r"^(?:[A-Za-z][A-Za-z0-9_.-]{0,127}|mcp__[A-Za-z0-9_.-]{1,120}__\*)$"
+)
+MCP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9_./@+-]+$")
+SAFE_GLOB_RE = re.compile(r"^/[A-Za-z0-9_./@+*-]+$")
 LENS_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 LENS_TIER_RE = re.compile(r"^-\s*\*\*Tier\*\*:\s*`(flagship|fast/balanced)`\s*$", re.M)
 PROVENANCE_RE = re.compile(
@@ -117,9 +132,12 @@ def resolve_config_path(out_dir: Path, config_path: Path | None) -> tuple[Path, 
     return resolved_out.parent.parent / CONFIG_FILENAME, False
 
 
-def load_config(config_path: Path, *, required: bool) -> dict[str, dict[str, list[str]]]:
-    """Load and validate {role: {"extra_tools": [...], "mcp_config": [...]}}."""
-    empty = {role: {"extra_tools": [], "mcp_config": []} for role in ROLES}
+def load_config(config_path: Path, *, required: bool) -> dict[str, object]:
+    """Load and validate {role: {"extra_tools": [...], "mcp_config": [...]}, "mcps": {...}}."""
+    empty: dict[str, object] = {
+        **{role: {"extra_tools": [], "mcp_config": []} for role in ROLES},
+        "mcps": {},
+    }
     try:
         raw = config_path.read_text(encoding="utf-8")
     except FileNotFoundError as err:
@@ -161,13 +179,44 @@ def load_config(config_path: Path, *, required: bool) -> dict[str, dict[str, lis
             else:
                 parsed[section][key] = [validate_mcp_config(item, source) for item in items]
 
-    return {
+    mcps_block = payload.get("mcps", {})
+    if not isinstance(mcps_block, dict):
+        raise SyncError(f"'mcps' in '{config_path}' must be a JSON object")
+    mcps: dict[str, dict[str, list[str]]] = {}
+    for mcp_name, entry in mcps_block.items():
+        if not isinstance(mcp_name, str) or not MCP_NAME_RE.match(mcp_name):
+            raise SyncError(f"invalid MCP name in '{config_path}': {mcp_name!r}")
+        if not isinstance(entry, dict):
+            raise SyncError(f"'mcps.{mcp_name}' in '{config_path}' must be a JSON object")
+        unknown_entry = sorted(set(entry) - MCP_ENTRY_KEYS)
+        if unknown_entry:
+            raise SyncError(
+                f"unknown key(s) in 'mcps.{mcp_name}' of '{config_path}': {', '.join(unknown_entry)}"
+            )
+        mcp_parsed: dict[str, list[str]] = {}
+        for field, validator in (
+            ("extra_tools", validate_tool_id),
+            ("mcp_config", validate_mcp_config),
+            ("plugin_dir", validate_plugin_dir),
+        ):
+            items = entry.get(field, [])
+            if not isinstance(items, list):
+                raise SyncError(
+                    f"'mcps.{mcp_name}.{field}' in '{config_path}' must be a JSON array"
+                )
+            source = f"{config_path} (mcps.{mcp_name}.{field})"
+            mcp_parsed[field] = list(dict.fromkeys(validator(item, source) for item in items))
+        mcps[mcp_name] = mcp_parsed
+
+    result: dict[str, object] = {
         role: {
             section: list(dict.fromkeys(parsed[section]["shared"] + parsed[section][role]))
             for section in ("extra_tools", "mcp_config")
         }
         for role in ROLES
     }
+    result["mcps"] = mcps
+    return result
 
 
 def validate_mcp_config(path: object, source: str) -> str:
@@ -177,6 +226,35 @@ def validate_mcp_config(path: object, source: str) -> str:
     resolved = safe_abspath(path, source)
     if not os.path.isfile(resolved):
         raise SyncError(f"MCP config file from {source} not found: '{resolved}'")
+    return resolved
+
+
+def _natural_sort_key(path: str) -> list[tuple[int, object]]:
+    return [
+        (0, int(part)) if part.isdigit() else (1, part)
+        for part in re.split(r"(\d+)", path)
+        if part
+    ]
+
+
+def validate_plugin_dir(path: object, source: str) -> str:
+    """Resolve a companion plugin directory (with optional * version glob)."""
+    if not isinstance(path, str) or not path:
+        raise SyncError(f"invalid path from {source}: {path!r}")
+    expanded = os.path.abspath(os.path.expanduser(path))
+    if "*" in expanded:
+        if not SAFE_GLOB_RE.match(expanded):
+            raise SyncError(
+                f"path from {source} contains whitespace or shell-special characters: {expanded!r}"
+            )
+        matches = [m for m in glob.glob(expanded) if os.path.isdir(m)]
+        if not matches:
+            raise SyncError(f"plugin_dir from {source} matched no directory: '{expanded}'")
+        chosen = max(matches, key=_natural_sort_key)
+        return safe_abspath(chosen, source)
+    resolved = safe_abspath(expanded, source)
+    if not os.path.isdir(resolved):
+        raise SyncError(f"plugin_dir from {source} not found or not a directory: '{resolved}'")
     return resolved
 
 
@@ -287,15 +365,45 @@ def build_expected_files(
     review_dirs: dict[str, Path],
     templates_dir: Path = TEMPLATES_DIR,
     extra_tools: dict[str, Iterable[str]] | None = None,
+    mcps: dict[str, dict[str, list[str]]] | None = None,
+    mcp_combos: Iterable[tuple[str, ...]] = (),
 ) -> dict[str, str]:
     """Render every managed plugin file in memory, keyed by path relative to --out-dir."""
     extra_tools = extra_tools or {}
+    mcps = mcps or {}
     files: dict[str, str] = {PLUGIN_MANIFEST: plugin_manifest()}
 
     for role in ROLES:
         extras = format_extra_tools(extra_tools.get(role, ()), source=f"{role} extra_tools")
+        values = {"EXTRA_TOOLS": extras}
+        if role == "worker":
+            values["PROFILE_NAME"] = "worker"
         files[f"agents/{role}.md"] = render_with_provenance(
-            read_template(templates_dir, f"{role}.md"), {"EXTRA_TOOLS": extras}
+            read_template(templates_dir, f"{role}.md"), values
+        )
+
+    worker_template = read_template(templates_dir, "worker.md")
+    worker_base_tools = list(extra_tools.get("worker", ()))
+    for mcp_name, mcp_cfg in sorted(mcps.items()):
+        profile_name = f"worker-{mcp_name}"
+        extras = format_extra_tools(
+            [*worker_base_tools, *mcp_cfg.get("extra_tools", ())],
+            source=f"mcps.{mcp_name}.extra_tools",
+        )
+        files[f"agents/{profile_name}.md"] = render_with_provenance(
+            worker_template, {"PROFILE_NAME": profile_name, "EXTRA_TOOLS": extras}
+        )
+
+    for combo in mcp_combos:
+        sorted_combo = tuple(sorted(dict.fromkeys(combo)))
+        profile_name = "worker+" + "+".join(sorted_combo)
+        combo_tools = [
+            *worker_base_tools,
+            *(tool for name in sorted_combo for tool in mcps[name].get("extra_tools", ())),
+        ]
+        extras = format_extra_tools(combo_tools, source=f"mcp combo {sorted_combo}")
+        files[f"agents/{profile_name}.md"] = render_with_provenance(
+            worker_template, {"PROFILE_NAME": profile_name, "EXTRA_TOOLS": extras}
         )
 
     for skill_name in REVIEW_SKILLS:
@@ -497,25 +605,53 @@ def start_args(
     *,
     out_dir: Path,
     mcp_config: Iterable[str] = (),
+    plugin_dirs: Iterable[str] = (),
+    agent_name: str | None = None,
+    auto_write_relpath: str | None = None,
 ) -> str:
     """Return the one-line startup flags for a role, refusing an unsynced plugin."""
     if role not in ROLES:
         raise SyncError(f"unknown role: {role!r}")
+    target_agent = agent_name or role
     plugin_dir = safe_abspath(out_dir, "--out-dir")
-    not_ok = (
-        ["<out-dir>"]
-        if out_dir_is_unsafe(out_dir)
-        else [rel for rel, (status, _) in inspect_all(expected, out_dir).items() if status != "ok"]
-    )
+    if out_dir_is_unsafe(out_dir):
+        raise SyncError(
+            f"managed plugin in '{plugin_dir}' is not synced (<out-dir>); "
+            "run sync_claude_agents.py --check first"
+        )
+    statuses = inspect_all(expected, out_dir)
+    not_ok = [
+        rel
+        for rel, (status, _) in statuses.items()
+        if status != "ok" and rel != auto_write_relpath
+    ]
     if not_ok:
         raise SyncError(
             f"managed plugin in '{plugin_dir}' is not synced ({', '.join(not_ok)}); "
             "run sync_claude_agents.py --check first"
         )
-    args = ["--plugin-dir", plugin_dir, "--agent", f"{SKILL_NAME}:{role}", "--strict-mcp-config"]
+    if auto_write_relpath is not None:
+        combo_status, detail = statuses[auto_write_relpath]
+        if combo_status in ("conflict", "unsafe"):
+            raise SyncError(f"cannot auto-write '{out_dir / auto_write_relpath}': {detail}")
+        if combo_status in ("missing", "stale"):
+            atomic_write(
+                out_dir / auto_write_relpath,
+                expected[auto_write_relpath],
+                current_file_mode(),
+            )
+    args = [
+        "--plugin-dir",
+        plugin_dir,
+        "--agent",
+        f"{SKILL_NAME}:{target_agent}",
+        "--strict-mcp-config",
+    ]
     paths = [safe_abspath(path, "mcp_config") for path in mcp_config]
     if paths:
         args += ["--mcp-config", *paths]
+    for extra_plugin_dir in plugin_dirs:
+        args += ["--plugin-dir", safe_abspath(extra_plugin_dir, "plugin_dir")]
     return " ".join(args)
 
 
@@ -560,7 +696,28 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ROLE",
         help="verify the plugin is synced and print one role's startup flags (coordinator or worker)",
     )
+    parser.add_argument(
+        "--mcp",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="enable an entry from config mcps.<NAME> for worker (repeatable)",
+    )
     return parser
+
+
+def resolve_selected_mcps(
+    requested: Iterable[str],
+    mcps: dict[str, dict[str, list[str]]],
+    config_path: Path,
+) -> list[str]:
+    selected = list(dict.fromkeys(requested))
+    for name in selected:
+        if not MCP_NAME_RE.match(name):
+            raise SyncError(f"invalid --mcp name: {name!r}")
+        if name not in mcps:
+            raise SyncError(f"unknown MCP '{name}' (not defined in mcps of '{config_path}')")
+    return selected
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -568,17 +725,45 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config_path, config_required = resolve_config_path(args.out_dir, args.config)
         config = load_config(config_path, required=config_required)
+        mcps: dict[str, dict[str, list[str]]] = config["mcps"]  # type: ignore[assignment]
+        selected_mcps = resolve_selected_mcps(args.mcp, mcps, config_path)
+        if selected_mcps and args.print_start_args == "coordinator":
+            raise SyncError("--mcp is only supported with --print-start-args worker")
+        combos = (tuple(sorted(selected_mcps)),) if len(selected_mcps) >= 2 else ()
         expected = build_expected_files(
             review_dirs={
                 name: getattr(args, f"{name.replace('-', '_')}_dir") for name in REVIEW_SKILLS
             },
-            extra_tools={role: config[role]["extra_tools"] for role in ROLES},
+            extra_tools={role: config[role]["extra_tools"] for role in ROLES},  # type: ignore[index]
+            mcps=mcps,
+            mcp_combos=combos,
         )
         if args.print_start_args:
             role = args.print_start_args
+            role_mcp_configs = list(config[role]["mcp_config"])  # type: ignore[index]
+            plugin_dirs: list[str] = []
+            agent_name: str | None = None
+            auto_write_relpath: str | None = None
+            if selected_mcps:
+                if len(selected_mcps) == 1:
+                    agent_name = f"worker-{selected_mcps[0]}"
+                else:
+                    agent_name = "worker+" + "+".join(sorted(selected_mcps))
+                    auto_write_relpath = f"agents/{agent_name}.md"
+                for name in selected_mcps:
+                    role_mcp_configs.extend(mcps[name]["mcp_config"])
+                    plugin_dirs.extend(mcps[name]["plugin_dir"])
+                role_mcp_configs = list(dict.fromkeys(role_mcp_configs))
+                plugin_dirs = list(dict.fromkeys(plugin_dirs))
             print(
                 start_args(
-                    role, expected, out_dir=args.out_dir, mcp_config=config[role]["mcp_config"]
+                    role,
+                    expected,
+                    out_dir=args.out_dir,
+                    mcp_config=role_mcp_configs,
+                    plugin_dirs=plugin_dirs,
+                    agent_name=agent_name,
+                    auto_write_relpath=auto_write_relpath,
                 )
             )
             return 0

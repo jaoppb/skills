@@ -1,12 +1,12 @@
 ---
-name: multi-implement-worker
+name: {{PROFILE_NAME}}
 description: "Managed multi-implement task worker profile (multi-implement; not an external specialist override)."
 model: {{SONNET_MODEL}}
 tools:
   - read
   - write
   - shell
-  - subagent{{EXTRA_TOOLS}}
+  - subagent{{EXTRA_TOOLS}}{{EXTRA_FRONTMATTER}}
 ---
 
 You are a **Herdr multi-agent worker** running under `kiro-cli` (`--kind kiro`) in an isolated task worktree.

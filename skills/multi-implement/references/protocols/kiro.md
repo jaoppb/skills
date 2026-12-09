@@ -17,7 +17,7 @@ Handle the exit code strictly:
 - **Exit `1` (`missing` or `stale` profiles)**: Run `python3 <skill-dir>/scripts/sync_kiro_agents.py` once to install or refresh untouched managed profiles automatically. If that run fails, stop and ask the person (ending with `[WAITING-FOR-PERSON]`, or using your coordinator protocol's blocking ask tool if the coordinator is not `kiro`).
 - **Exit `1` (`error:` — missing `kiro-cli`, unavailable Opus/Sonnet tier, or missing companion `diff-review` / `plan-review` skill) or Exit `2` (hand-edited/unmanaged `multi-implement-*.md`, `diff-review-*.md`, or `plan-review-*.md` conflict, or unsafe symlink/non-directory/non-regular target)**: **Never** pass `--force` or `--allow-auto-fallback` silently. Report the exact error to the person and ask whether to pass explicit `--opus-model` / `--sonnet-model`, `--allow-auto-fallback`, or `--force` (ending with `[WAITING-FOR-PERSON]`, or using your coordinator protocol's blocking ask tool if the coordinator is not `kiro`).
 
-To expose machine-local MCP servers (such as `@atlassian`) or extra non-wildcard tools to `multi-implement-coordinator` and/or `multi-implement-worker` without triggering hand-edit conflicts, configure `<out-dir>/../multi-implement.json` (default `~/.kiro/multi-implement.json`, or `--config <path>`):
+To expose machine-local MCP servers (such as `@atlassian`) or extra non-wildcard tools to `multi-implement-coordinator` and/or `multi-implement-worker` — or per-task MCP profiles under `mcps.<name>` rendered as `multi-implement-worker-<name>.md` — without triggering hand-edit conflicts, configure `<out-dir>/../multi-implement.json` (default `~/.kiro/multi-implement.json`, or `--config <path>`):
 
 ```json
 {
@@ -25,11 +25,21 @@ To expose machine-local MCP servers (such as `@atlassian`) or extra non-wildcard
     "shared": [],
     "coordinator": ["@atlassian"],
     "worker": []
+  },
+  "mcps": {
+    "figma": {
+      "extra_tools": ["@figma"],
+      "allowed_tools": ["@figma/get_file"],
+      "mcp_servers": {
+        "figma": {"command": "npx", "args": ["-y", "@figma/mcp"]}
+      },
+      "include_mcp_json": true
+    }
   }
 }
 ```
 
-Both `sync_kiro_agents.py --check` and normal sync read this file automatically and include the extras in the managed SHA-256 hash; read-only `diff-review-*` and `plan-review-*` profiles are never modified.
+Both `sync_kiro_agents.py --check` and normal sync read this file automatically and include the extras and `mcps.<name>` profiles in the managed SHA-256 hash; base `multi-implement-worker.md`, `multi-implement-coordinator.md`, and read-only `diff-review-*` / `plan-review-*` profiles never receive `mcps.<name>` entries.
 
 ## 2. Startup & Model Flags
 
@@ -43,10 +53,20 @@ This queries `kiro-cli chat --list-models --format json` and picks the highest s
 
 ```bash
 # Coordinator (when launched via herdr agent start)
-herdr agent start <name> --kind kiro --pane <pane-id> -- chat --agent multi-implement-coordinator --model <model-id> --effort medium
+herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_kiro_agents.py --print-start-args coordinator) --model <model-id> --effort medium
 
-# Worker
-herdr agent start <name> --kind kiro --pane <pane-id> -- chat --agent multi-implement-worker --model <model-id> --effort medium
+# Worker (or with per-task MCPs from dependency-graph.md: --mcp <name>...)
+herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_kiro_agents.py --print-start-args worker) --model <model-id> --effort medium
+herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_kiro_agents.py --print-start-args worker --mcp figma) --model <model-id> --effort medium
+```
+
+`--print-start-args <role>` verifies the managed profiles are synced and prints `chat --agent multi-implement-<profile>` on one line (combining multiple `--mcp` flags into `multi-implement-worker+<sorted-names>`, auto-writing that profile if needed, and failing loud if two selected MCPs define conflicting `mcp_servers` for the same server key). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+
+**Running-worker MCP recovery.** Once a Kiro worker has started under a profile, it cannot lift its profile restriction or enable a new MCP server from inside its pane. If an MCP was missed at spawn time, stop the worker and restart it with the task's `--mcp <name>...` flags — passing `--resume` if `kiro-cli` supports resuming the session in that worktree, or starting fresh and re-sending the context/brief:
+
+```bash
+herdr agent stop <name>
+herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_kiro_agents.py --print-start-args worker --mcp <name>...) --model <model-id> --effort medium --resume
 ```
 
 ## 3. Session Identity

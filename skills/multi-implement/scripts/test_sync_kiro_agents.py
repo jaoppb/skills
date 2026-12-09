@@ -596,6 +596,154 @@ class SyncAndProvenanceTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(expected_err, err)
 
+    def test_per_task_mcps_render_isolated_worker_profiles_combos_and_start_args(self) -> None:
+        config_path = self.tmp_path / "multi-implement.json"
+        config_path.write_text(
+            json.dumps(
+                {
+                    "extra_tools": {"worker": ["@shared-worker"]},
+                    "mcps": {
+                        "figma": {
+                            "extra_tools": ["@figma"],
+                            "allowed_tools": ["@figma/get_file"],
+                            "mcp_servers": {
+                                "figma": {
+                                    "command": "npx",
+                                    "args": ["-y", "@figma/mcp"],
+                                    "env": {"FIGMA_TOKEN": "tok"},
+                                }
+                            },
+                            "include_mcp_json": True,
+                        },
+                        "playwright": {
+                            "extra_tools": ["@playwright/browser_click"],
+                            "allowed_tools": ["@playwright/browser_click"],
+                            "mcp_servers": {
+                                "playwright": {"url": "http://localhost:8931/mcp"}
+                            },
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        # Unsynced output refuses --print-start-args
+        code_unsynced, _, err_unsynced = self.run_cli("--print-start-args", "worker")
+        self.assertEqual(code_unsynced, 1)
+        self.assertIn("not synced", err_unsynced)
+
+        # Sync writes base profiles plus multi-implement-worker-figma.md and multi-implement-worker-playwright.md
+        code_sync, _, err_sync = self.run_cli()
+        self.assertEqual(code_sync, 0, msg=err_sync)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+        base_worker = (self.out_dir / "multi-implement-worker.md").read_text(encoding="utf-8")
+        figma_worker = (self.out_dir / "multi-implement-worker-figma.md").read_text(encoding="utf-8")
+        pw_worker = (self.out_dir / "multi-implement-worker-playwright.md").read_text(encoding="utf-8")
+
+        self.assertNotIn("@figma", base_worker)
+        self.assertNotIn("mcpServers:", base_worker)
+        self.assertNotIn("includeMcpJson:", base_worker)
+
+        self.assertIn("name: multi-implement-worker-figma\n", figma_worker)
+        self.assertIn('  - "@shared-worker"\n  - "@figma"\n', figma_worker)
+        self.assertIn('allowedTools:\n  - "@figma/get_file"\n', figma_worker)
+        self.assertIn('mcpServers:\n  figma:\n    command: "npx"\n', figma_worker)
+        self.assertIn("\nincludeMcpJson: true\n", figma_worker)
+
+        self.assertIn("name: multi-implement-worker-playwright\n", pw_worker)
+        self.assertIn('  - "@playwright/browser_click"\n', pw_worker)
+        self.assertNotIn("includeMcpJson:", pw_worker)
+        self.assertNotIn("@figma", pw_worker)
+
+        # Hand-editing a custom worker profile is caught by --check (exit 2)
+        pw_path = self.out_dir / "multi-implement-worker-playwright.md"
+        pw_path.write_text(pw_worker + "\n# hand edit\n", encoding="utf-8")
+        code_conflict, _, err_conflict = self.run_cli("--check")
+        self.assertEqual(code_conflict, 2)
+        self.assertIn("hand-edited", err_conflict)
+        self.assertEqual(self.run_cli("--force")[0], 0)
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+        # --print-start-args for coordinator, base worker, and single --mcp
+        c_coord, out_coord, err_coord = self.run_cli("--print-start-args", "coordinator")
+        self.assertEqual(c_coord, 0, msg=err_coord)
+        self.assertEqual(out_coord.strip(), "chat --agent multi-implement-coordinator")
+
+        c_base, out_base, err_base = self.run_cli("--print-start-args", "worker")
+        self.assertEqual(c_base, 0, msg=err_base)
+        self.assertEqual(out_base.strip(), "chat --agent multi-implement-worker")
+
+        c_figma, out_figma, err_figma = self.run_cli("--print-start-args", "worker", "--mcp", "figma")
+        self.assertEqual(c_figma, 0, msg=err_figma)
+        self.assertEqual(out_figma.strip(), "chat --agent multi-implement-worker-figma")
+
+        # Multi-MCP combo auto-writes sorted multi-implement-worker+figma+playwright.md
+        c_combo, out_combo, err_combo = self.run_cli(
+            "--print-start-args", "worker", "--mcp", "playwright", "--mcp", "figma", "--mcp", "playwright"
+        )
+        self.assertEqual(c_combo, 0, msg=err_combo)
+        self.assertEqual(out_combo.strip(), "chat --agent multi-implement-worker+figma+playwright")
+        combo_path = self.out_dir / "multi-implement-worker+figma+playwright.md"
+        self.assertTrue(combo_path.is_file())
+        combo_text = combo_path.read_text(encoding="utf-8")
+        self.assertIn("name: multi-implement-worker+figma+playwright\n", combo_text)
+        self.assertIn('  - "@figma"\n  - "@playwright/browser_click"\n', combo_text)
+        self.assertIn('allowedTools:\n  - "@figma/get_file"\n  - "@playwright/browser_click"\n', combo_text)
+        self.assertIn("  figma:\n", combo_text)
+        self.assertIn("  playwright:\n", combo_text)
+        self.assertIn("\nincludeMcpJson: true\n", combo_text)
+
+        # Rejects --mcp with coordinator and unknown --mcp name
+        c_bad_role, _, err_bad_role = self.run_cli("--print-start-args", "coordinator", "--mcp", "figma")
+        self.assertEqual(c_bad_role, 1)
+        self.assertIn("only supported with --print-start-args worker", err_bad_role)
+
+        c_unknown, _, err_unknown = self.run_cli("--print-start-args", "worker", "--mcp", "nope")
+        self.assertEqual(c_unknown, 1)
+        self.assertIn("unknown MCP 'nope'", err_unknown)
+
+    def test_mcps_config_validation_and_combo_server_collision_fail_loud(self) -> None:
+        bad_cases = [
+            (json.dumps({"mcps": []}), "'mcps' in"),
+            (json.dumps({"mcps": {"Bad_Name": {}}}), "invalid MCP name"),
+            (json.dumps({"mcps": {"figma": []}}), "'mcps.figma' in"),
+            (json.dumps({"mcps": {"figma": {"plugin_dir": []}}}), "unknown key(s) in 'mcps.figma'"),
+            (json.dumps({"mcps": {"figma": {"extra_tools": "@figma"}}}), "must be a JSON array"),
+            (json.dumps({"mcps": {"figma": {"allowed_tools": [123]}}}), "invalid tool identifier"),
+            (json.dumps({"mcps": {"figma": {"mcp_servers": []}}}), "must be a JSON object"),
+            (json.dumps({"mcps": {"figma": {"mcp_servers": {"bad server": {}}}}}), "invalid server name"),
+            (json.dumps({"mcps": {"figma": {"mcp_servers": {"srv": "cmd"}}}}), "must be a JSON object"),
+            (json.dumps({"mcps": {"figma": {"include_mcp_json": "yes"}}}), "must be a JSON boolean"),
+        ]
+        cfg = self.tmp_path / "bad-mcps.json"
+        for idx, (payload, expected_err) in enumerate(bad_cases):
+            with self.subTest(case=idx, expected_err=expected_err):
+                cfg.write_text(payload, encoding="utf-8")
+                code, _, err = self.run_cli("--config", str(cfg))
+                self.assertEqual(code, 1)
+                self.assertIn(expected_err, err)
+
+        # Conflicting mcp_servers definitions across combo MCPs fail loud
+        cfg.write_text(
+            json.dumps(
+                {
+                    "mcps": {
+                        "alpha": {"mcp_servers": {"shared": {"command": "a"}}},
+                        "beta": {"mcp_servers": {"shared": {"command": "b"}}},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(self.run_cli("--config", str(cfg))[0], 0)
+        code_col, _, err_col = self.run_cli(
+            "--config", str(cfg), "--print-start-args", "worker", "--mcp", "alpha", "--mcp", "beta"
+        )
+        self.assertEqual(code_col, 1)
+        self.assertIn("conflicting mcp_servers definition for 'shared'", err_col)
+
 
 if __name__ == "__main__":
     unittest.main()

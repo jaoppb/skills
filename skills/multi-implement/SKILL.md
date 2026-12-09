@@ -11,7 +11,7 @@ Lessons from running a coordinator agent and several worker agents, one per task
 
 - **Coordinator** (the session that owns the whole effort): owns the task tree, shared documents, the dependency graph and the people-facing decisions. It does not implement the workers' tasks.
 - **Worker** (one per task): owns one task and only the artifacts of that task (for example its own issue body or its own branch). It never edits the coordinator's artifacts, another worker's artifacts, the parent, dependency links or planning fields; it asks the coordinator.
-- **The person** decides permissions, major scope changes, and any opt-out from automatic merging. Pull request creation is automated once a worker's review approves; the coordinator merges green PRs by default (using the repo's allowed method, never `--admin`) unless the person opts out at intake/graph confirmation or a repo rule reserves merges to the maintainer. Workers still never merge.
+- **The person** decides permissions, major scope changes, and any opt-out from automatic merging or post-merge branch cleanup. Pull request creation is automated once a worker's review approves; the coordinator merges green PRs by default (using the repo's allowed method, never `--admin`) and deletes proven merged effort branches in post-merge cleanup unless the person opts out at intake/graph confirmation (or a repo rule reserves merges to the maintainer). Workers still never merge.
 
 ## Three rules that always apply
 
@@ -28,7 +28,7 @@ Lessons from running a coordinator agent and several worker agents, one per task
 5. As each spawned worker finishes its grill (`[DONE-READ]`), re-check graph overlap and `lenses` against the files it expects to touch, and send `[GO <task>]` promptly (see [references/reporting-protocol.md](references/reporting-protocol.md#coordinator-to-worker-control-messages)) (holding idle only if a newly discovered overlap hits a still-running task).
 6. Workers run multi-lens `diff-review` on their branch until approved: [references/review.md](references/review.md).
 7. Handle reports, merges and questions: [references/coordinator-rules.md](references/coordinator-rules.md).
-8. When a pull request is merged, clean up proven worktrees and spawn newly unblocked tasks: [references/cleanup.md](references/cleanup.md).
+8. When a pull request is merged, clean up proven worktrees and proven effort branches (unless opted out) and spawn newly unblocked tasks: [references/cleanup.md](references/cleanup.md).
 
 ## Reference files
 

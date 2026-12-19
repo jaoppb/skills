@@ -97,3 +97,11 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
    - `flagship` → `model: "opus"`
    - `fast/balanced` → `model: "sonnet"`
 5. **Fail loud without `Agent` or a read-only profile**: If Claude's native `Agent` tool is unavailable or a managed `multi-implement:diff-review-<lens>` / `multi-implement:plan-review-<lens>` profile is not loaded in the session, never fall back to a writable general-purpose sub-agent, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing `Agent` tool or profile; a coordinator running `plan-review` asks the person via `AskUserQuestion`.
+
+## 6. Stopping a Finished Worker
+
+`herdr agent stop` does not exist; stop a `--kind claude` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "/exit"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`. If it shows the launcher menu (`Select [q]:`), confirm with `herdr pane send-keys <pane-id> q enter`. This is safe because you just exited that agent yourself, so the menu is yours and not a question for the person. Press nothing for any other screen.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle` (the old name may stay listed). If the pane is not back at a prompt, tell the person instead of pressing more keys.

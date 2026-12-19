@@ -87,3 +87,11 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
    - `fast/balanced` → `model: flash`
 5. **Reactive wakeup**: Stop calling tools after launching the round's sub-agents; Antigravity resumes automatically as each sub-agent replies (do not poll).
 6. **Fail loud without `invoke_subagent` or a read-only profile**: If `invoke_subagent` is unavailable or a managed `multi-implement-diff-review-<lens>` / `multi-implement-plan-review-<lens>` profile is not loaded in the session, never fall back to a writable sub-agent, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing tool or profile; a coordinator running `plan-review` asks the person via `ask_question`.
+
+## 6. Stopping a Finished Worker
+
+`herdr agent stop` does not exist, and this host's exit behaviour is not verified. Stop a `--kind agy` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.

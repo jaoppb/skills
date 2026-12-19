@@ -62,10 +62,9 @@ herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/s
 
 `--print-start-args <role>` verifies the managed profiles are synced and prints `chat --agent multi-implement-<profile>` on one line (combining multiple `--mcp` flags into `multi-implement-worker+<sorted-names>`, auto-writing that profile if needed, and failing loud if two selected MCPs define conflicting `mcp_servers` for the same server key). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
 
-**Running-worker MCP recovery.** Once a Kiro worker has started under a profile, it cannot lift its profile restriction or enable a new MCP server from inside its pane. If an MCP was missed at spawn time, stop the worker and restart it with the task's `--mcp <name>...` flags — passing `--resume` if `kiro-cli` supports resuming the session in that worktree, or starting fresh and re-sending the context/brief:
+**Running-worker MCP recovery.** Once a Kiro worker has started under a profile, it cannot lift its profile restriction or enable a new MCP server from inside its pane. If an MCP was missed at spawn time, stop the worker ([Stopping a Finished Worker](#7-stopping-a-finished-worker)) and restart it with the task's `--mcp <name>...` flags — passing `--resume` if `kiro-cli` supports resuming the session in that worktree, or starting fresh and re-sending the context/brief:
 
 ```bash
-herdr agent stop <name>
 herdr agent start <name> --kind kiro --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_kiro_agents.py --print-start-args worker --mcp <name>...) --model <model-id> --effort medium --resume
 ```
 
@@ -97,3 +96,11 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
      - `flagship` → `<opus-id>` (`diff-review`: `code-quality`, `docs-quality`, `security`, `data`; `plan-review`: `plan-quality`, `feasibility`, `risk`)
      - `fast/balanced` → `<sonnet-id>` (`diff-review`: `testing`, `performance`, `devops`, `observability`, `frontend`, `seo`, `product-owner`, `product-manager`, `api-docs`; `plan-review`: `slicing-and-dependencies`, `product-alignment`)
 4. **Fail loud without `subagent` or a read-only profile**: If Kiro's native `subagent` tool is unavailable, a synced `diff-review-<lens>` / `plan-review-<lens>` profile is missing, or Open Discovery finds an external specialist lacking a read-only Kiro profile (`tools: ["read"]`), never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass; never run a writable agent and never silently skip the specialist. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing tool, profile, or specialist; a coordinator running `plan-review` asks the person, ending the turn with `[WAITING-FOR-PERSON]` (§5).
+
+## 7. Stopping a Finished Worker
+
+`herdr agent stop` does not exist, and this host's exit behaviour is not verified. Stop a `--kind kiro` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.

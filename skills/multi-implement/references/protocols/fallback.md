@@ -32,3 +32,11 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
 2. **Write `/tmp` review artifacts when git is sandboxed**: For `diff-review`, write `/tmp/review/<task>/diff-r<n>.diff`, `/tmp/review/<task>/files-r<n>.txt`, and (on Round N+1) `/tmp/review/<task>/delta-r<n>.diff`; for `plan-review`, write `/tmp/review/<slug>/plan-r<n>.md` and (on Round N+1) `/tmp/review/<slug>/plan-delta-r<n>.txt`, per [../review.md](../review.md).
 3. **Verify read-only integrity**: The host's sub-agent tool may not enforce read-only execution structurally. Record `git rev-parse HEAD` and `git status --porcelain` before dispatching and re-check both after the round (and `git diff` if needed). If any reviewer touched the worktree, do not accept the round, restore clean state (or send `[BLOCKED <task>]` if ambiguous), and re-run the affected lens cleanly.
 4. **Fail loud without a native read-only sub-agent tool**: If the host has none, never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and follow the fail-loud rule in [../review.md](../review.md): a worker sends `[BLOCKED <task>]` naming the missing sub-agent tool; a coordinator running `plan-review` asks the person, ending the turn with `[WAITING-FOR-PERSON]` (§3).
+
+## 5. Stopping a Finished Worker
+
+`herdr agent stop` does not exist, and this host's exit behaviour is not verified. Stop a worker on this host only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.

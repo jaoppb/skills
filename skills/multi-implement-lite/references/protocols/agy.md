@@ -69,3 +69,11 @@ On first launch in a newly created worktree, Antigravity shows a blocking worksp
 - **Always** use Antigravity's blocking `ask_question` tool for every question and decision confirmation with the person in your pane. Put the recommended option first, prefixed with `(Recommended)` (do not number options or add an "Other" entry manually; the UI adds both).
 - **Never ask the person a question in plain prose** (this overrides standalone `grill-me`'s open-ended prose fallback inside Herdr panes; see [../grilling.md](../grilling.md)). For open-ended questions, still call `ask_question` and rely on the UI's built-in free-text **Other** input so Herdr reliably transitions `agent_status` to `blocked` and rejects incoming `herdr agent prompt` calls while waiting on the person.
 - Do **not** emit `[WAITING-FOR-PERSON]` under `agy` (reserved for non-blocking hosts in [kiro.md](kiro.md) and [fallback.md](fallback.md)).
+
+## 5. Stopping a Finished Worker
+
+`herdr agent stop` does not exist, and this host's exit behaviour is not verified. Stop a `--kind agy` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.

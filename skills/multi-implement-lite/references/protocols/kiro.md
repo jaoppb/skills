@@ -65,3 +65,11 @@ Because `kiro-cli` does not expose a blocking multiple-choice TUI dialog tool, K
 1. Ask **one** concrete question at a time in prose (list options with `(Recommended)` first when enumerable).
 2. Place the literal sentinel `[WAITING-FOR-PERSON]` **on its own final line** at the very end of the message, then stop immediately with no trailing text.
 3. Never emit `[WAITING-FOR-PERSON]` on non-question turns. Any peer checking `--source visible` ([../reporting-protocol.md](../reporting-protocol.md)) treats a latest turn ending in `[WAITING-FOR-PERSON]` as blocked on the person.
+
+## 6. Stopping a Finished Worker
+
+`herdr agent stop` does not exist, and this host's exit behaviour is not verified. Stop a `--kind kiro` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.

@@ -72,3 +72,11 @@ When `herdr agent start` fails with `agent_pane_busy` because the pane's shell i
 - **Always** use Claude's blocking `AskUserQuestion` tool for every question and decision confirmation with the person in your pane (place the recommended option first, prefixed with `(Recommended)`).
 - **Never ask the person a question in plain prose** (this overrides standalone `grill-me`'s open-ended prose fallback inside Herdr panes; see [../grilling.md](../grilling.md)). For open-ended questions, still call `AskUserQuestion` with concrete framing options and rely on the UI's built-in free-text **Other** input so Herdr reliably transitions `agent_status` to `blocked` and rejects incoming `herdr agent prompt` calls while the dialog is open.
 - Do **not** emit `[WAITING-FOR-PERSON]` under `claude` (reserved for non-blocking hosts in [kiro.md](kiro.md) and [fallback.md](fallback.md)).
+
+## 5. Stopping a Finished Worker
+
+`herdr agent stop` does not exist; stop a `--kind claude` worker only on your own initiative (never one with an open question for the person) as follows:
+
+1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "/exit"`.
+2. Read the pane: `herdr pane read <pane-id> --source visible`. If it shows the launcher menu (`Select [q]:`), confirm with `herdr pane send-keys <pane-id> q enter`. This is safe because you just exited that agent yourself, so the menu is yours and not a question for the person. Press nothing for any other screen.
+3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle` (the old name may stay listed). If the pane is not back at a prompt, tell the person instead of pressing more keys.

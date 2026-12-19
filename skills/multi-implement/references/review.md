@@ -15,7 +15,7 @@ Every worker's branch diff is reviewed by fresh read-only specialist reviewers u
 
 ## The report and pull request
 
-Once approved and project checks pass, the worker automatically pushes the branch (`git push -u origin <branch>`) and creates the pull request using `gh pr create`.
+Once approved and project checks pass, the worker automatically pushes the branch (`git push -u origin <branch>`) and creates the pull request using `gh pr create`, unless `gh pr list --head <branch> --state open --json url,number --limit 1` shows an open PR for the branch (then the push updates it; skip `gh pr create` and report the existing PR URL).
 
 `[DONE <task>]` carries the PR URL, branch, approved HEAD commit, check result, and a Review paragraph ("Review: approved in round N") reporting per-lens round counts and fixed, rejected (with reason), and deferred (with reason) summaries. A `[DONE]` without an approved review or PR link is not ready.
 

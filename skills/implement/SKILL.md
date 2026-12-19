@@ -18,6 +18,7 @@ End-to-end single-session implementation workflow that preserves full engineerin
    - **Local spec or plan file**: read the target file completely along with any files it references.
    - **Pasted prompt / inline task**: capture the stated goal, constraints, and acceptance criteria from the conversation.
 2. **Read project context:** Read repository rules (`AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, or equivalent), build/lint/test commands, and the existing code or docs the task touches.
+   - **Test & runtime conventions:** Discover existing test helpers/harnesses, fixture paths, setup/seeding hooks, test configs, and mock/fake conventions, so implementation reuses repo idioms and `grill-me` skips already-answered setup questions.
    - **Merge policy & branch protection:** Default is **merge when green**. Detect any repo rule reserving merges to the maintainer (surface it as the default opt-out), allowed merge methods, and whether PR review is required (`REVIEW_REQUIRED`). Let the user opt out to "stop before merge" or override the merge method; if `REVIEW_REQUIRED` is active, ask once for `--reviewer` handle(s) (or none) to pass on PR creation.
 3. **Resume an existing task workspace:** if the current branch or worktree already belongs to this task (named for it, or holding commits that reference it), reuse it instead of re-branching and resume at the first unmet gate, in order: no confirmed `grill-me` decisions → run §2; otherwise, task commits present → §4 verification, then §5. If ownership is ambiguous, ask.
 4. **Otherwise, prepare a clean branch off the latest base branch:**
@@ -56,7 +57,7 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 
 ### 6. PR & handoff
 
-1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, re-fetch `origin/<base>`; if it advanced, rebase, re-run §4 verification, and run a delta `diff-review` round (§5). Then push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`), including `Closes #N` when implementing a GitHub issue (and `--reviewer <handles>` if `REVIEW_REQUIRED` reviewer(s) were set at intake).
+1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, re-fetch `origin/<base>`; if it advanced, rebase, re-run §4 verification, and run a delta `diff-review` round (§5). Then push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`) unless `gh pr list --head <branch> --state open --json url,number --limit 1` shows an open PR for the branch (then the push updates it; skip `gh pr create` and report the existing PR URL), including `Closes #N` when implementing a GitHub issue (and `--reviewer <handles>` if `REVIEW_REQUIRED` reviewer(s) were set at intake).
    - If there is no GitHub remote/`gh` CLI or the user asked to hold locally, keep the approved commits on the branch and report the branch, HEAD SHA, and diff summary.
 2. **Include in the PR body and final handoff:**
    - Concise summary of changes and confirmed scope.

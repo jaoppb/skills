@@ -32,7 +32,7 @@ After the first prompt ([worker-prompts.md](worker-prompts.md)), the coordinator
 
 1. **`case: standard`** answers `[DONE-READ <task>]` once the overlap check passes. The worker rebases onto `base` and implements up to `stop`.
 2. **`case: post-hold`** releases a `holds: implementation` hold once the leader merged; `overlap` names the leader and its merged PR. The worker rebases onto `base` and checks the merged changes against its confirmed `grill-me` decisions before coding. If none is invalidated it implements with no extra report. If one is, it stops before coding, re-grills the person in its own pane on the invalidated decisions only ([grilling.md](grilling.md)), writes them back, sends a fresh `[DONE-READ <task>]`, and waits for a new `[GO <task>]`.
-3. **`case: post-merge`** releases a `holds: push` hold once the leader merged; `overlap` names the leader and its merged PR. The worker rebases onto `base` keeping both sides' intent in conflicts, syncs any shared artifact (such as the shared plan), re-runs the local checks and tests, then pushes and opens the PR, and reports `[DONE <task>]`.
+3. **`case: post-merge`** releases a `holds: push` hold once the leader merged; `overlap` names the leader and its merged PR. The worker rebases onto `base` resolving conflicts by the priority in [worker-prompts.md](worker-prompts.md), syncs any shared artifact (such as the shared plan), re-runs the local checks and tests, then pushes and opens the PR, and reports `[DONE <task>]`.
 
 ### What the worker does with them
 

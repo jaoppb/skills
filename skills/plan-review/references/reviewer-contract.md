@@ -6,7 +6,7 @@ Every `plan-review` reviewer (built-in lens or external specialist) follows this
 
 - Report findings (and concrete suggested rewrites/splits) only. Edit nothing, mutate no tracker issues, and run no shell, write, network, or MCP tools.
 - Judge only through your lens; leave other domains to their lenses.
-- Round 1: review the full snapshot (`/tmp/plan-<slug>-r1.md`). Round N+1: review the revision delta and your own ledger. Open the full snapshot (passed as a `/tmp` path) or repository files only when you need more context. Do not re-litigate settled findings.
+- Round 1: review the full snapshot (`/tmp/review/<slug>/plan-r1.md`). Round N+1: review the revision delta and your own ledger. Open the full snapshot (passed as a `/tmp` path) or repository files only when you need more context. Do not re-litigate settled findings.
 
 ## Severities
 

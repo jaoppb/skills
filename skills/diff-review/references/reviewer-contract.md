@@ -6,7 +6,7 @@ Every `diff-review` reviewer (built-in lens or external specialist) follows this
 
 - Report findings only. Edit nothing, write nothing, and run no mutating commands.
 - Judge only through your lens; leave other domains to their lenses.
-- Round 1: review the full diff and changed-file list. Round N+1: review the delta, the changed-file list, and your own ledger. Open the full diff (passed as a `/tmp` path) or specific files only when you need more context. Do not re-litigate settled findings.
+- Round 1: review the full diff and changed-file list. Round N+1: review the delta, the changed-file list, and your own ledger. Open the full diff (passed as a `/tmp/review/<slug>/` path) or specific files only when you need more context. Do not re-litigate settled findings.
 
 ## Severities
 

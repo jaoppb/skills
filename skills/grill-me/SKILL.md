@@ -27,7 +27,28 @@ pitch they just typed.
 **Mirror the artifact's language.** A spec written in Portuguese gets grilled in
 Portuguese. Match register too — plain, direct, no corporate hedging.
 
-## 2. Build the question backlog (privately)
+## 2. Gather prior decisions
+
+Before the backlog and before the first question, when the artifact is a tracker
+issue or a file in a repository, collect what was already decided:
+
+- The `## Decisions` sections of the parent and sibling issues (for example
+  `gh issue view`, the sub-issue tree), plus a keyword search on the artifact's key
+  terms capped to the top few hits. Skip issues closed as not planned.
+- ADRs and design docs found by topic, where the project has them.
+- Session memory, when its tools are available. If they are missing or return
+  nothing, say so in one line and continue with the repository and tracker search.
+
+**Trace rule.** A decision counts as settled only when traced to its record: an
+issue section, an ADR, or a design doc. A decision found only in session memory is
+shown to the person as *unconfirmed* and is never written down as fact.
+
+List the decisions found, each with its source, before the first question. Never ask
+again about a settled decision. When a new answer contradicts one, say so and make
+the person choose explicitly; record the outcome under Decisions, naming the
+decision it replaces.
+
+## 3. Build the question backlog (privately)
 
 Before speaking, list every question the artifact fails to answer. Sweep these
 angles — skip any that don't apply, don't pad:
@@ -57,7 +78,7 @@ angles — skip any that don't apply, don't pad:
 Rank the backlog by **blast radius**: a question whose answer changes the data model
 or the module boundaries comes before one that changes a default value.
 
-## 3. Grill
+## 4. Grill
 
 - **One question at a time.** Wait for the answer. A wall of twelve questions gets
   one shallow reply; a single sharp question gets a decision.
@@ -98,11 +119,14 @@ or the module boundaries comes before one that changes a default value.
 Do not start implementing. Do not offer to implement mid-grill. Do not compliment
 the idea — silence about what's fine is the compliment.
 
-## 4. Write it back
+## 5. Write it back
 
 When the grilling ends, handle the output based on whether a target artifact exists,
-including these four sections:
+including these sections:
 
+- **Prior decisions** — the settled decisions taken as given, each with its source
+  (issue section, ADR, or design doc), placed next to Decisions. Never list
+  memory-only (unconfirmed) findings here.
 - **Decisions** — one line each, in the words the user settled on.
 - **Non-goals** — what v1 does not do.
 - **Open questions** — the ones they refused to close, each with the trade-off stated
@@ -110,11 +134,11 @@ including these four sections:
 - **Risks** — the failure modes that survived the grilling unanswered.
 
 - **Existing artifact** (file, plan, RFC, or tracker/GitHub issue): update it in
-  place, adding or updating those four sections while preserving the author's voice
+  place, adding or updating those sections while preserving the author's voice
   and language — don't rewrite the whole document into your own prose. Then report,
   in three lines or fewer: what got decided, what's still open, and the single
   biggest remaining risk. No summary of the conversation — they were there.
-- **Conversation-only** (no existing target artifact): output those four sections
+- **Conversation-only** (no existing target artifact): output those sections
   directly in chat as the final output (omit the three-line report). Never create
   `SPEC.md` or any other file or issue, and never offer to save it — only write to
   a destination if the user explicitly asks you to.

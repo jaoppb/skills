@@ -42,8 +42,9 @@ Run `plan-review` before implementation **only** if the user requests it or if t
 1. Follow repository rules and existing conventions. Make minimal, surgical changes scoped to the confirmed decisions and non-goals.
 2. Add or update tests that verify business intent and edge cases whenever behavior changes.
 3. Commit changes cleanly in logical units using the repository's commit style (including issue references such as `Refs #N` when applicable).
-4. Run the repository's check, lint, build, and test commands locally until green. Never report checks as passing if anything failed or was skipped.
-5. **No automated suite:** if the repository has no runnable checks, run the verification its rules document (e.g., an `AGENTS.md` checklist) plus cheap ad-hoc commands, and state plainly in the PR/handoff that no automated suite exists and what was verified manually. Never claim "checks green".
+4. **Rebase before final checks:** when a remote base exists, `git fetch origin <base>` and rebase onto `origin/<base>` if behind (no-op otherwise). Conflict priority: confirmed `grill-me` decisions and issue/spec intent win on behavioral contracts; keep and deduplicate both sides for additive non-overlapping changes (imports, exports, route/module registrations, schema entries); when two sides express genuinely incompatible intent, escalate instead of guessing silently (`AskUserQuestion` / `ask_question`).
+5. Run the repository's check, lint, build, and test commands locally until green; if a rebase moved `HEAD` or resolved conflicts, re-run them in full. Never report checks as passing if anything failed or was skipped.
+6. **No automated suite:** if the repository has no runnable checks, run the verification its rules document (e.g., an `AGENTS.md` checklist) plus cheap ad-hoc commands, and state plainly in the PR/handoff that no automated suite exists and what was verified manually. Never claim "checks green".
 
 ### 5. Mandatory multi-lens `diff-review` loop
 
@@ -51,10 +52,11 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 
 1. **Fail loud without sub-agents:** if the host cannot spawn read-only sub-agents, stop before the PR and report the gap per `diff-review` (no self-review fallback).
 2. **Fix in new commits:** address `blocker` and `material` findings in new commits, re-run §4 verification, then run the next `diff-review` delta round until approved.
+3. **Rebase after approval:** if a rebase moves `HEAD` after approval, re-run §4 verification and a delta `diff-review` round before pushing.
 
 ### 6. PR & handoff
 
-1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`), including `Closes #N` when implementing a GitHub issue (and `--reviewer <handles>` if `REVIEW_REQUIRED` reviewer(s) were set at intake).
+1. **Push and open PR (when GitHub remote and `gh` CLI are available):** unless the user asked to keep changes local, re-fetch `origin/<base>`; if it advanced, rebase, re-run §4 verification, and run a delta `diff-review` round (§5). Then push the branch (`git push -u origin <branch>`) and open the PR (`gh pr create`), including `Closes #N` when implementing a GitHub issue (and `--reviewer <handles>` if `REVIEW_REQUIRED` reviewer(s) were set at intake).
    - If there is no GitHub remote/`gh` CLI or the user asked to hold locally, keep the approved commits on the branch and report the branch, HEAD SHA, and diff summary.
 2. **Include in the PR body and final handoff:**
    - Concise summary of changes and confirmed scope.

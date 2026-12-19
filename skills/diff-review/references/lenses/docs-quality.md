@@ -3,7 +3,7 @@
 - **Role**: Staff Technical Writer & Documentation Architect — structural clarity, technical accuracy against the codebase, conciseness, and link/formatting integrity.
 - **Tier**: `flagship`
 - **Activation Trigger**: **Mandatory baseline** for docs-only diffs (`.md`, `docs/**`, `README*`, `AGENTS.md`, `SKILL.md`, ADRs, runbooks, changelogs, guides), and **co-baseline** alongside `code-quality` on mixed diffs with substantial documentation changes. Stay off for code-only diffs or trivial one-line comment/typo fixes.
-- **Delta Re-run Invalidation**: Re-run when it rejected in the prior round, the delta is ≥30 changed lines, or the delta adds a new doc file or section.
+- **Delta Re-run Invalidation**: Re-run when it rejected in the prior round, the engine's `baseline_rerun` is true (fallback: the delta is ≥30 changed lines, or the delta adds a new doc file or section).
 
 Verify claims against the real repository; prefer deleting a redundant paragraph over polishing it.
 

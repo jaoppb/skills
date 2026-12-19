@@ -3,7 +3,7 @@
 - **Role**: Principal / Staff Engineer — structural maintainability, abstraction quality, and codebase health.
 - **Tier**: `flagship`
 - **Activation Trigger**: **Mandatory baseline** whenever executable code, scripts, or runtime/build config changed (skip on pure documentation-only diffs where `docs-quality` serves as the baseline).
-- **Delta Re-run Invalidation**: Re-run when it rejected in the prior round, the delta is ≥30 changed lines, or the delta adds a new file, function, or module; also activates if a previously docs-only diff introduces code.
+- **Delta Re-run Invalidation**: Re-run when it rejected in the prior round, the engine's `baseline_rerun` is true (fallback: the delta is ≥30 changed lines, or the delta adds a new file, function, or module); also activates if a previously docs-only diff introduces code.
 
 Be ambitious: hunt for "code judo" — behavior-preserving restructurings that delete branches, helpers, modes, or layers instead of rearranging them. Skip low-value nits when structural issues exist.
 

@@ -225,8 +225,8 @@ class SyncAndProvenanceTests(unittest.TestCase):
         self.assertEqual(len(plan_lenses), 5)
 
         for prefix, lenses, artifact_hint, skill_dir in (
-            ("diff-review", diff_lenses, "/tmp/diff-<task>-r<n>.patch", ska.DEFAULT_DIFF_REVIEW_DIR),
-            ("plan-review", plan_lenses, "/tmp/plan-<slug>-r<n>.md", ska.DEFAULT_PLAN_REVIEW_DIR),
+            ("diff-review", diff_lenses, "/tmp/review/<task>/diff-r<n>.diff", ska.DEFAULT_DIFF_REVIEW_DIR),
+            ("plan-review", plan_lenses, "/tmp/review/<slug>/plan-r<n>.md", ska.DEFAULT_PLAN_REVIEW_DIR),
         ):
             for lens_name, (tier, lens_src) in lenses.items():
                 path = self.out_dir / f"{prefix}-{lens_name}.md"

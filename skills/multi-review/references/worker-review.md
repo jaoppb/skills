@@ -17,7 +17,7 @@ git fetch origin <baseRefName>
 
 ## 2. Verify `lenses` before dispatching `diff-review`
 
-Compare `git diff --name-only origin/<baseRefName>...HEAD` against `diff-review`'s content-aware baseline, conditional triggers, and discovered project/user external specialists (`diff-review/SKILL.md`).
+Compare `git diff --name-only origin/<baseRefName>...HEAD` against `diff-review`'s content-aware baseline, conditional triggers, and discovered project/user external specialists (`diff-review/SKILL.md`). When the `tools review` engine is available per the probe in `diff-review/SKILL.md`, use `tools review diff classify origin/<baseRefName>..HEAD 2>&1` for the baseline and the lenses it covers (the other lenses stay judgment-based); otherwise use the heuristics.
 
 - If the diff triggers any lens (including a missing baseline) not in the coordinator's assigned `lenses`, send `[TREE <pr>]` naming the newly triggered lens(es) and files, and end your turn; run review only after a complete `[LENSES <pr>]` ([reporting-protocol.md](reporting-protocol.md)), using its `lenses`. A `[RERUN <pr>]` restarts review at its new `head` with its `lenses`.
 

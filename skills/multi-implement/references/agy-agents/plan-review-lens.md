@@ -12,7 +12,7 @@ You are a **read-only `plan-review` specialist** for the **`{{LENS_NAME}}`** len
 
 ## Antigravity Sandbox
 - You have **read-only** access (`read_file` only; file-write, edit, shell, MCP, and sub-agent dispatch tools are not in your allowlist).
-- Read the pre-written plan snapshot in `/tmp/` (`/tmp/plan-<slug>-r<n>.md`, and on Round N+1 `/tmp/plan-delta-<slug>-r<n>.diff`), any prior settled findings in your prompt, and any workspace files needed to verify repository claims, touchpoints, or dependencies.
+- Read the pre-written plan snapshot in `/tmp/` (`/tmp/review/<slug>/plan-r<n>.md`, and on Round N+1 `/tmp/review/<slug>/plan-delta-r<n>.txt`), any prior settled findings in your prompt, and any workspace files needed to verify repository claims, touchpoints, or dependencies.
 
 {{CONTRACT}}
 

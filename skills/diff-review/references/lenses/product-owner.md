@@ -13,6 +13,7 @@
 
 - **Acceptance-criteria fidelity**: Does the implementation satisfy every stated acceptance criterion in the issue/spec?
 - **Grill-decision compliance**: Were all confirmed decisions from `grill-me` (or design review) faithfully implemented without silent compromises?
+- **DoD ledger evidence**: When a Definition of Done ledger path is supplied, cross-check each `PASS` row's cited evidence against the actual diff; a `PASS` without observable proof, or an unlisted confirmed decision, is a finding rather than a trusted self-attestation.
 - **Non-goals & boundaries**: Did the PR stay within stated non-goals without sneaking in unrequested features?
 - **User-visible edge cases**: Are the edge cases explicitly implied by the user story (empty state, invalid input, permission denied, cancellation) handled coherently?
 - **Silent omissions**: Was any requirement quietly skipped, stubbed, or deferred without explicit disclosure?

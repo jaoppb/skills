@@ -32,6 +32,7 @@ Run `grill-me` with the user before writing any code to sharpen scope, edge case
 
 - **Skip only when:** the target artifact already contains confirmed `grill-me` decisions (`Decisions` / `Non-goals`) that remain current, or the user explicitly waives grilling. Even then, stop and confirm if you uncover an unaddressed contradiction or blocker.
 - **Writeback (per `grill-me`):** write confirmed `Decisions`, `Non-goals`, `Open questions`, and `Risks` back in place to the GitHub issue or local spec file before coding, or output them in chat when working from a prompt only.
+- **DoD ledger:** once decisions settle, keep a proportional, never-committed Definition of Done ledger (Tier 1 temp artifact) tying each decision, non-goal, non-code deliverable, and required verification to observed evidence (`PASS`/`DEVIATION`/`UNVERIFIED`) before `gh pr create`: [references/dod-ledger.md](references/dod-ledger.md).
 - **Oversized or high-risk input:** if grilling uncovers multiple independent deliverables or high-risk scope (e.g., auth, migrations, public contracts, destructive operations), surface a one-line recommendation to switch to `implement` (for pre-PR `diff-review` / `plan-review` gates) or `multi-implement` / `multi-implement-lite` (for multi-deliverable work, depending on whether pre-PR review gates are needed), or let the user confirm narrowing to one slice or proceeding with `implement-lite`. Never ship a silent mega-PR.
 
 ### 3. Implement & verify
@@ -54,6 +55,7 @@ Run `grill-me` with the user before writing any code to sharpen scope, edge case
    - Concise summary of changes and confirmed scope.
    - Local verification/check results observed after the final commit.
    - An **Unverified manually** section (exact surfaces and manual steps) whenever UI or runtime behavior could not be verified live.
+   - A `## Definition of Done` checklist from the checked DoD ledger (`PASS` with cited evidence; `DEVIATION`/`UNVERIFIED` rows stay unchecked and visible).
 3. **Merge when green (default):**
    - **Opt-out:** if the user opted out to "stop before merge" (or no GitHub remote/`gh` CLI is available), present the PR URL (or local branch) and verified HEAD commit SHA and wait for the user to authorize merging.
    - **Auto-merge when green:** otherwise, once required CI checks are green (`gh pr checks <n> --watch`, or immediately after §3 passes when no CI checks are configured — noting "no CI configured"), merge via `gh pr merge --delete-branch` using the method specified in `AGENTS.md`/`CONTRIBUTING.md` (or the first allowed method: `--merge` > `--squash` > `--rebase`). **Never** use `--admin`, bypass branch protection, or merge a PR that is red, pending, has conflicts, has requested changes, or whose checks were skipped.

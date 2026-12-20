@@ -32,6 +32,7 @@ Run `grill-me` with the user before writing any code to sharpen scope, edge case
 
 - **Skip only when:** the target artifact already contains confirmed `grill-me` decisions (`Decisions` / `Non-goals`) that remain current, or the user explicitly waives grilling. Even then, stop and confirm if you uncover an unaddressed contradiction or blocker.
 - **Writeback (per `grill-me`):** write confirmed `Decisions`, `Non-goals`, `Open questions`, and `Risks` back in place to the GitHub issue or local spec file before coding, or output them in chat when working from a prompt only.
+- **DoD ledger:** once decisions settle, keep a proportional, never-committed Definition of Done ledger (Tier 1 temp artifact) tying each decision, non-goal, non-code deliverable, and required verification to observed evidence (`PASS`/`DEVIATION`/`UNVERIFIED`) before `diff-review`: [references/dod-ledger.md](references/dod-ledger.md).
 - **Oversized input:** if grilling (or `plan-review`) shows the task holds multiple independent deliverables, stop and let the user choose: narrow to one slice for this PR (the rest becomes follow-up issues), hand off to `multi-implement`, or proceed as a single PR on explicit confirmation. Never ship a silent mega-PR.
 
 ### 3. Optional `plan-review` gate
@@ -58,6 +59,7 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 2. **Fix in new commits:** address `blocker` and `material` findings in new commits, re-run §4 verification, then run the next `diff-review` delta round until approved.
 3. **Stagnation circuit breaker:** stop and escalate to the user (`AskUserQuestion` / `ask_question`) instead of waiting for round 5 when `diff-review`'s stagnation rule trips (the same unresolved `blocker`/`material` set for two consecutive rounds), or when two consecutive fix attempts fail the same check with the same error.
 4. **Rebase after approval:** if a rebase moves `HEAD` after approval, re-run §4 verification and a delta `diff-review` round before pushing.
+5. **Pass the DoD ledger:** update it with observed evidence before round 1, then give its path to the `product-owner` reviewer so `PASS` claims are cross-checked against the diff.
 
 ### 6. PR & handoff
 
@@ -67,6 +69,7 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
    - Concise summary of changes and confirmed scope.
    - Local verification/check results observed after the final commit.
    - An **Unverified manually** section (exact surfaces and manual steps) whenever UI or runtime behavior could not be verified live.
+   - A `## Definition of Done` checklist from the checked DoD ledger (`PASS` with cited evidence; `DEVIATION`/`UNVERIFIED` rows stay unchecked and visible).
    - `diff-review` summary: approval round, active lenses, and per-lens fixed, rejected (with reason), and deferred (with reason) counts/items.
 3. **Merge when green (default):**
    - **Opt-out:** if the user opted out to "stop before merge" (or no GitHub remote/`gh` CLI is available), present the PR URL (or local branch) and approved HEAD commit SHA and wait for the user to authorize merging.

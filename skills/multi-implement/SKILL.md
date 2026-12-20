@@ -44,7 +44,6 @@ Lessons from running a coordinator agent and several worker agents, one per task
 | [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, `lenses: [<baseline>, ...]`, optional pre-run `plan-review`, spawning unblocked tasks on merge, dispatching `[GO <task>]` after `[DONE-READ]`, re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |
 | [references/ui-verification.md](references/ui-verification.md) | 3-tier UI and runtime verification ladder, harness discovery, and the **Unverified manually** disclosure |
-| [references/ui-verification.md](references/ui-verification.md) | 3-tier UI and runtime verification ladder, harness discovery, and the **Unverified manually** disclosure |
 | [references/agent-effort.md](references/agent-effort.md) | Model tiers and selectable presets (Presets 1–4, default Preset 2; Top is opt-in) for coordinators and workers |
 | [references/topology.md](references/topology.md) | Creating worktrees and agents, protocol selection, names, startup failures |
 | [references/worker-prompts.md](references/worker-prompts.md) | Sending prompts, reading workers, first-prompt checklist |

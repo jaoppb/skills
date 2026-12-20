@@ -173,5 +173,6 @@ Update `prev_round_sha` and the ledger at the end of the round.
 
 ### Escalation & Conflicts
 - **Max rounds**: After 5 rounds without approval, or when a finding requires a product/architectural decision outside the author's scope, stop and escalate to the user/coordinator with options and a recommendation.
+- **Stagnation circuit breaker**: If the open `blocker`/`material` finding set in the ledger is unchanged for 2 consecutive rounds (same findings, none `fixed`/`rejected`/`deferred` in between, none new), stop and escalate to the user/coordinator with options and a recommendation instead of waiting for round 5. Applies equally to the fallback ledger.
 - **Conflict escalation**: When two lenses demand contradictory changes (e.g. `product-manager` vs `code-quality`), never pick a winner silently. Present both positions, the affected files, and a recommendation to the user/coordinator.
 - **Post-approval commits**: Any commit made after approval (rebase conflict resolution, PR feedback) requires another delta round before the review remains valid.

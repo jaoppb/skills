@@ -16,6 +16,7 @@
 ## First prompt of a worker (checklist)
 
 - The task id and where its plan lives.
+- For a task recorded as split ([agent-effort.md](agent-effort.md)): tell the refine worker its decisions must stand alone for a fresh implementer, because it is stopped after `[DONE-READ <task>]` and its conversation is not carried over: write every decision, expected file, and test intent back into the issue or plan, and say in `[DONE-READ <task>]` that it did. The implement worker's first prompt is this checklist (without the grill) plus a complete `[GO <task>]`.
 - The worker's host protocol file ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) so the worker loads only its own host's skill, ask/sentinel, and review-dispatch mechanics.
 - The exact reference files the worker reads: its protocol file, [grilling.md](grilling.md), [reporting-protocol.md](reporting-protocol.md), and [review.md](review.md) (unless review is waived). Tell it not to read the rest of the skill tree.
 - First command (rebase), then **the grill**: read the issue, rules, existing test/fixture/setup/config/mock conventions (and, for UI work, UI/runtime harnesses; one targeted grill question when none is documented), and code, then run `grill-me` with the person in this pane ([grilling.md](grilling.md)) using the worker's protocol file. No implementation until a complete `[GO <task>]` ([reporting-protocol.md](reporting-protocol.md#coordinator-to-worker-control-messages)).

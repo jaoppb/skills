@@ -40,3 +40,5 @@ Follow [../review.md](../review.md) and the installed `diff-review` ([diff-revie
 1. Run the readiness check ([../reporting-protocol.md](../reporting-protocol.md)), then `herdr agent prompt <name> "<the CLI's own exit command>"`.
 2. Read the pane: `herdr pane read <pane-id> --source visible`.
 3. Done once the visible tail shows the shell prompt and the pane's `herdr agent list` entry is `unknown` rather than `idle`. If the pane shows a menu or any other screen, do not press keys: tell the person which pane needs an answer.
+
+**Split worker.** Unsupported on this host: it has no model flag, so a task is never recorded as split here ([../agent-effort.md](../agent-effort.md)).

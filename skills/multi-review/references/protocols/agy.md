@@ -74,7 +74,7 @@ On first launch in a newly created worktree, Antigravity shows a blocking worksp
 Follow [../worker-review.md](../worker-review.md) and `diff-review` ([diff-review/SKILL.md](../../../diff-review/SKILL.md)):
 
 1. **Ignore managed profiles during Open Discovery**: Under `diff-review` §3, never treat the managed `multi-review-coordinator`, `multi-review-worker`, or `multi-review-diff-review-<lens>` plugin profiles (marked with `<!-- multi-review-managed: ... -->` and `"not an external specialist override"`) as external specialist overrides, and never scan `~/.gemini/config/plugins/multi-review/`.
-2. **Write `/tmp` artifacts first**: The managed lens profiles are read-only by construction (`tools: [read_file]`; no shell, so no `git diff`). Write `/tmp/diff-pr-<N>-r1.patch` and `/tmp/files-pr-<N>-r1.txt` with shell redirection before dispatching. Never write `.agents/` files into the worktree.
+2. **Write `/tmp` artifacts first**: The managed lens profiles are read-only by construction (`tools: [read_file]`; no shell, so no `git diff`). Write `/tmp/skills/<repo>-<effort>/pr-<N>/diff-r1.diff` and `/tmp/skills/<repo>-<effort>/pr-<N>/files-r1.txt` with shell redirection before dispatching. Never write `.agents/` files into the worktree.
 3. **One fresh `invoke_subagent` per active lens in parallel**: Name the managed agent `multi-review-diff-review-<lens>` (or a discovered read-only external specialist). Never combine lenses. The lens's tier (`diff-review/SKILL.md` §2/§4) is pinned in each managed profile's frontmatter by `sync_agy_agents.py`; pass it explicitly as `invoke_subagent`'s `Model` only for an external specialist:
    - `flagship` → `model: pro`
    - `fast/balanced` → `model: flash`

@@ -33,6 +33,6 @@ Because `kiro-cli` does not expose a blocking multiple-choice dialog tool, turns
 
 Follow [../worker-review.md](../worker-review.md) and `diff-review` ([diff-review/SKILL.md](../../../diff-review/SKILL.md)):
 
-1. **Write `/tmp` artifacts first**: Write `/tmp/diff-pr-<N>-r1.patch` and `/tmp/files-pr-<N>-r1.txt` before dispatching.
+1. **Write `/tmp` artifacts first**: Write `/tmp/skills/<repo>-<effort>/pr-<N>/diff-r1.diff` and `/tmp/skills/<repo>-<effort>/pr-<N>/files-r1.txt` before dispatching.
 2. **Native read-only `subagent` (`invoke_sub_agent`)**: If read-only `diff-review-<lens>` profiles exist in `~/.kiro/agents/`, invoke one fresh `subagent` per active lens in parallel (and ignore managed `diff-review-*` / `plan-review-*` / `multi-implement-*` profiles during Open Discovery).
 3. **Fail loud without `subagent` or a read-only profile**: If Kiro's `subagent` tool is unavailable, a read-only `diff-review-<lens>` profile is missing from `~/.kiro/agents/`, or an external specialist lacks a read-only profile (`tools: ["read"]`), never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass; never run a writable agent and never silently skip a lens or specialist. Stop and send `[BLOCKED <pr>]` naming the missing tool, profiles, or specialist ([../worker-review.md](../worker-review.md) §3). This skill ships no profile sync: missing `diff-review-<lens>` profiles are created by running the `multi-implement` skill's `scripts/sync_kiro_agents.py`, after which the review can be retried.

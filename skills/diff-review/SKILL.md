@@ -52,7 +52,7 @@ Before Round 1, probe once per run: `tools review diff classify --help`. Exit `0
 
 With the engine, `tools review diff classify <base>..<head> 2>&1` decides the baseline(s), the trivial-diff path and the lenses it knows (`security`, `testing`, `data`, `devops`, `api-docs`, plus `api-contract`); every decision carries its `rule`. Read the compact text report (it is printed on stderr, hence `2>&1`); `--json` (`review-diff/v1`) is 10-30 KB on real branches, so use it only when a script parses it, never read it raw. An engine that includes the `frontend`, `seo`, `performance` and `observability` lenses (tools v0.6.0+) also prints a `prose-judged lenses` block (JSON `prose_lenses`) on every round, trivial diffs included: the orchestrator judges from the table below exactly the lenses listed there (`product-owner` and `product-manager` by default; a project `[review.lenses.<name>]` with a `when` moves a lens out of the list), plus discovered external specialists as in §3. Check the Round 1 report once: when the block is absent (an engine without it), the engine does not decide those four, so judge `performance`, `observability`, `frontend`, `seo`, `product-owner` and `product-manager` from the table below and say so in the round summary, never silently. When `tools` is authoritative, record the `rule` behind each activation in the round summary.
 
-**Shadow mode (opt-in).** Only when the person or coordinator asks for `shadow`: run both the engine and the heuristics, act on the heuristics, and append one JSON line per disagreement (`round`, decision kind such as `baseline`, `trivial`, `lens:<name>`, `baseline_rerun`; `engine` value; `heuristic` value; engine `rule`) to `/tmp/review/<slug>/shadow.jsonl`. Without `shadow`, the engine is authoritative whenever the probe passes.
+**Shadow mode (opt-in).** Only when the person or coordinator asks for `shadow`: run both the engine and the heuristics, act on the heuristics, and append one JSON line per disagreement (`round`, decision kind such as `baseline`, `trivial`, `lens:<name>`, `baseline_rerun`; `engine` value; `heuristic` value; engine `rule`) to `/tmp/skills/<slug>/shadow.jsonl`. Without `shadow`, the engine is authoritative whenever the probe passes.
 
 ### Content-Aware Mandatory Baseline
 
@@ -129,10 +129,10 @@ Every lens emits findings in the terse format defined in [references/reviewer-co
 
 ## 6. Smart Delta Re-Runs & Ledger State
 
-Keep all scratch artifacts for one review target in `/tmp/review/<slug>/` (`<slug>` = branch name, or task id; or the session scratch directory; never commit it to the repository) so round state survives context compaction:
+Keep all scratch artifacts for one review target in `/tmp/skills/<slug>/` (`<slug>` = `<repo>-<branch-or-task-id>` solo, so two repos never collide on the same issue number or `main`; inside a multi-agent effort the coordinator's brief gives the dir, `/tmp/skills/<repo>-<effort>/<task>/`; or the session scratch directory; never commit it to the repository) so round state survives context compaction:
 
 ```text
-/tmp/review/<slug>/
+/tmp/skills/<slug>/
 ├── ledger.json       # round ledger (review-ledger/v1)
 ├── diff-r<n>.diff    # branch diff for round n (when reviewers cannot run git)
 ├── files-r<n>.txt    # changed-file list for round n
@@ -144,7 +144,7 @@ In every round (including Round 1), when reviewers cannot run `git` (e.g., sandb
 
 The ledger records `prev_round_sha` (the `HEAD` reviewed last round, or the prior working-tree snapshot hash for uncommitted changes), `active_lenses` (initialized in Round 1, baseline(s) included) and per-lens findings that are `open`, `fixed`, `rejected` (with reason) or `deferred` (with reason).
 
-**Engine.** Create it once with `tools review ledger init --ledger /tmp/review/<slug>/ledger.json --base origin/<base> --lenses <active,lenses>`. The engine prints its text reports on stderr (read them with `2>&1`). Pipe each reviewer's raw output through `tools review ledger add --ledger <path> --lens <lens> --round <n>` (it validates like `tools review findings parse --lens <lens>`, exit `2` and nothing written on malformed output; reviewers' output contract is unchanged, but a clean reviewer's bare `approve` must be piped in as `verdict: approve`), then:
+**Engine.** Create it once with `tools review ledger init --ledger /tmp/skills/<slug>/ledger.json --base origin/<base> --lenses <active,lenses>`. The engine prints its text reports on stderr (read them with `2>&1`). Pipe each reviewer's raw output through `tools review ledger add --ledger <path> --lens <lens> --round <n>` (it validates like `tools review findings parse --lens <lens>`, exit `2` and nothing written on malformed output; reviewers' output contract is unchanged, but a clean reviewer's bare `approve` must be piped in as `verdict: approve`), then:
 - `tools review ledger dispose <id> fixed|rejected|deferred [--reason <text>]` records the author's disposition (`rejected` and `deferred` need a reason; `blocker`/`material` cannot be deferred),
 - `tools review ledger verdict` computes the approval bar (exit `0` approve, `1` reject),
 - `tools review ledger shift --ledger <path> --diff delta-r<n>.diff --sha <HEAD>` re-maps open findings across the delta and sets `prev_round_sha` (add `--lenses a,b` when `active_lenses` changes).
@@ -157,7 +157,7 @@ The ledger records `prev_round_sha` (the `HEAD` reviewed last round, or the prio
 3. Record `prev_round_sha` and all findings in the ledger.
 
 ### Round N+1 (after a fix commit or revision)
-Engine: run `tools review diff classify origin/<base>..HEAD --ledger /tmp/review/<slug>/ledger.json 2>&1` (or `--prev <prev_round_sha>`). Its `baseline rerun`, `invalidated lenses` and `newly activated lenses` sections (JSON: `baseline_rerun`, `invalidated_lenses`, `newly_activated_lenses`) decide the re-runs below for the lenses it decides (each with its `rule`); judge the `prose_lenses` (or, with an older engine, the lenses it does not cover) yourself. Fallback heuristics are described inline.
+Engine: run `tools review diff classify origin/<base>..HEAD --ledger /tmp/skills/<slug>/ledger.json 2>&1` (or `--prev <prev_round_sha>`). Its `baseline rerun`, `invalidated lenses` and `newly activated lenses` sections (JSON: `baseline_rerun`, `invalidated_lenses`, `newly_activated_lenses`) decide the re-runs below for the lenses it decides (each with its `rule`); judge the `prose_lenses` (or, with an older engine, the lenses it does not cover) yourself. Fallback heuristics are described inline.
 
 Re-run **only**:
 1. **The active baseline lens(es)** (`code-quality` and/or `docs-quality`) **only when** engine `baseline_rerun.value` is `true` (a signature, heading or config-key change, a new/removed/renamed file, an `unknown`-kind file, or changed script/code lines; test-only or docs-only deltas do not invalidate `code-quality`). Fallback: the delta is ≥30 changed lines or adds a new file, function, or module (small targeted fixes for other lenses skip the baseline),

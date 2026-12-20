@@ -4,7 +4,7 @@ Long runs, held workers, and context compaction can silently drop a confirmed de
 
 ## Create it after the grill
 
-Right after the `grill-me` decisions settle (on `[GO <task>]`), record an **ephemeral, never-committed** ledger as a Tier 1 temp artifact (see the temp storage tiers; its exact path is not fixed here). One row per:
+Right after the `grill-me` decisions settle (on `[GO <task>]`), record an **ephemeral, never-committed** ledger as a Tier 1 temp artifact (see the temp storage tiers) at `dod.md` in the task's scratch directory (`/tmp/skills/<repo>-<effort>/<task>/dod.md`, or `/tmp/skills/<repo>-<task-or-branch>/dod.md` when solo). One row per:
 
 - Issue acceptance criterion and confirmed `grill-me` decision.
 - Confirmed non-goal (a negative-boundary check that the diff stays out of it).

@@ -26,7 +26,8 @@ Compare `git diff --name-only origin/<baseRefName>...HEAD` against `diff-review`
 Follow your host protocol ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) and `diff-review/SKILL.md`:
 
 - Dispatch **one fresh read-only reviewer per active lens in parallel** using two-tier model mapping (`flagship` vs `fast/balanced`, [agent-effort.md](agent-effort.md)). Never review your own diff and never combine multiple lenses into one reviewer.
-- Whenever git is sandboxed in a worktree, write `/tmp/diff-pr-<N>-r1.patch` (`git diff origin/<baseRefName>...HEAD`) and `/tmp/files-pr-<N>-r1.txt` (`git diff --name-only origin/<baseRefName>...HEAD`) before dispatching.
+- Scratch layout: all artifacts for PR `<N>` live in `/tmp/skills/<repo>-<effort>/pr-<N>/` (`<repo>` = repository basename, `<effort>` = the review run id), never flat under `/tmp` and never in the worktree. [cleanup.md](cleanup.md) removes it with the proven worktree.
+- Whenever git is sandboxed in a worktree, write `/tmp/skills/<repo>-<effort>/pr-<N>/diff-r1.diff` (`git diff origin/<baseRefName>...HEAD`) and `/tmp/skills/<repo>-<effort>/pr-<N>/files-r1.txt` (`git diff --name-only origin/<baseRefName>...HEAD`) before dispatching.
 - Pass every reviewer its single lens guide, the PR metadata/description (`gh pr view <N>`), the diff and changed-file list, and `diff-review`'s shared `references/reviewer-contract.md`.
 - **Fail loud without native read-only sub-agents**: If your host protocol's native read-only sub-agent dispatch is unavailable (no sub-agent tool, or a required read-only reviewer profile is missing), never spawn temporary Herdr review tabs or CLI reviewer panes, and never self-review or fold lenses into one pass. Stop and send `[BLOCKED <pr>]` to the coordinator ([reporting-protocol.md](reporting-protocol.md)) naming the missing tool or profile.
 
@@ -65,9 +66,9 @@ When your first prompt assigns you shard `<K>` of PR `<N>` (its paths, the pinne
 
 1. **Check out and verify the pin** (§1): after checkout, `git rev-parse HEAD` must equal the pinned `PR_HEAD`. If it differs (the author pushed), send `[BLOCKED <pr>/<K>]` with both SHAs and stop.
 2. **Verify `lenses` on your slice** (§2): compare `git diff --name-only origin/<baseRefName>...HEAD -- <shard-paths>` against the lens triggers and send `[TREE <pr>/<K>]` for any unassigned lens. Do not add `product-owner` or `product-manager` yourself; the coordinator assigns each to one shard.
-3. **Dispatch on the slice** (§3): give each reviewer the path-limited diff (`git diff origin/<baseRefName>...HEAD -- <shard-paths>`; when git is sandboxed, `/tmp/diff-pr-<N>-s<K>-r1.patch`), the **full** PR changed-file list (`/tmp/files-pr-<N>-r1.txt`), and the PR metadata/description. Reviewers may open any file in the worktree for context, but report findings only on your shard's paths. A reviewer for a lens marked `full-diff` receives the full PR diff instead of the slice.
+3. **Dispatch on the slice** (§3): give each reviewer the path-limited diff (`git diff origin/<baseRefName>...HEAD -- <shard-paths>`; when git is sandboxed, `/tmp/skills/<repo>-<effort>/pr-<N>/diff-s<K>-r1.diff`), the **full** PR changed-file list (`/tmp/skills/<repo>-<effort>/pr-<N>/files-r1.txt`), and the PR metadata/description. Reviewers may open any file in the worktree for context, but report findings only on your shard's paths. A reviewer for a lens marked `full-diff` receives the full PR diff instead of the slice.
 4. **Cross-shard notes**: anything a reviewer suspects outside your paths (for example a changed signature whose callers live in another shard) is not a finding. Record it as a cross-shard note naming the other path(s) and what to check.
-5. **Write the findings file** `/tmp/review-pr-<N>-shard-<K>.md` (never inside the worktree) after verifying anchors as in §4:
+5. **Write the findings file** `/tmp/skills/<repo>-<effort>/pr-<N>/shard-<K>.md` (never inside the worktree) after verifying anchors as in §4:
    - Header: PR number, shard `<K>`, shard paths, reviewed `HEAD` SHA, active `lenses`.
    - One entry per finding: severity, lens, `path`, `line`, `side`, rationale, concrete fix suggestion (file-level findings state `line: none`).
    - A `Cross-shard notes` section (or `none`).

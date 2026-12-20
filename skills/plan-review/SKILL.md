@@ -130,5 +130,6 @@ Update the ledger at the end of the round.
 
 ### Escalation & Conflicts
 - **Max rounds**: After 5 rounds without approval, or when a finding requires a product/architectural decision that needs human judgment (a strong signal to run `grill-me`), stop and escalate to the user/coordinator with options and a recommendation.
+- **Stagnation circuit breaker**: If the open `blocker`/`material` finding set in the ledger is unchanged for 2 consecutive rounds (same findings, none `fixed`/`rejected`/`deferred` in between, none new), stop and escalate to the user/coordinator with options and a recommendation instead of waiting for round 5. Applies equally to the fallback ledger.
 - **Conflict escalation**: When two lenses demand contradictory changes (e.g. `slicing-and-dependencies` vs `product-alignment`), never pick a winner silently. Present both positions, the affected issues/sections, and a recommendation to the user/coordinator.
 - **Post-approval edits**: Any substantive edit to the plan or issues after approval requires another delta round before the approval holds.

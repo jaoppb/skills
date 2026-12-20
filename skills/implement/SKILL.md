@@ -44,7 +44,8 @@ Run `plan-review` before implementation **only** if the user requests it or if t
 2. Add or update tests that verify business intent and edge cases whenever behavior changes.
 3. Commit changes cleanly in logical units using the repository's commit style (including issue references such as `Refs #N` when applicable).
 4. **Rebase before final checks:** when a remote base exists, `git fetch origin <base>` and rebase onto `origin/<base>` if behind (no-op otherwise). Conflict priority: confirmed `grill-me` decisions and issue/spec intent win on behavioral contracts; keep and deduplicate both sides for additive non-overlapping changes (imports, exports, route/module registrations, schema entries); when two sides express genuinely incompatible intent, escalate instead of guessing silently (`AskUserQuestion` / `ask_question`).
-5. Run the repository's check, lint, build, and test commands locally until green; if a rebase moved `HEAD` or resolved conflicts, re-run them in full. Never report checks as passing if anything failed or was skipped.
+5. Run the repository's check, lint, build, and test commands locally until green; if a rebase moved `HEAD` or resolved conflicts, re-run them in full. Targeted tests are fine while iterating, but the final verification before `diff-review` and PR creation must run the **unfiltered** full check/lint/build/test suite. Never report checks as passing if anything failed or was skipped.
+   - **Classify every failure:** a **new regression** (caused by the branch) must be fixed before proceeding (it counts toward the stagnation breaker in §5); a **pre-existing failure** (the same check fails on a clean `origin/<base>` checkout, not a stash) is logged with that command and error and is not fixed unless in scope; an **environment block** (missing host tool, service, or credential) is disclosed plainly in the PR body and handoff (never "checks green"), and you stop and escalate if it prevents verifying the changed behavior.
 6. **No automated suite:** if the repository has no runnable checks, run the verification its rules document (e.g., an `AGENTS.md` checklist) plus cheap ad-hoc commands, and state plainly in the PR/handoff that no automated suite exists and what was verified manually. Never claim "checks green".
 
 ### 5. Mandatory multi-lens `diff-review` loop
@@ -53,7 +54,8 @@ Run `diff-review` against the branch diff (`git diff origin/<base>...HEAD`, or `
 
 1. **Fail loud without sub-agents:** if the host cannot spawn read-only sub-agents, stop before the PR and report the gap per `diff-review` (no self-review fallback).
 2. **Fix in new commits:** address `blocker` and `material` findings in new commits, re-run §4 verification, then run the next `diff-review` delta round until approved.
-3. **Rebase after approval:** if a rebase moves `HEAD` after approval, re-run §4 verification and a delta `diff-review` round before pushing.
+3. **Stagnation circuit breaker:** stop and escalate to the user (`AskUserQuestion` / `ask_question`) instead of waiting for round 5 when `diff-review`'s stagnation rule trips (the same unresolved `blocker`/`material` set for two consecutive rounds), or when two consecutive fix attempts fail the same check with the same error.
+4. **Rebase after approval:** if a rebase moves `HEAD` after approval, re-run §4 verification and a delta `diff-review` round before pushing.
 
 ### 6. PR & handoff
 

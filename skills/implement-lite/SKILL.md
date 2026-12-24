@@ -9,6 +9,21 @@ Lightweight single-session implementation workflow that preserves core engineeri
 
 **Companion skills:** Requires `grill-me` only. Works standalone in any repository and on any host without requiring read-only sub-agents.
 
+## Scoped launch (optional)
+
+On `claude` and `agy`, [scripts/launch.py](scripts/launch.py) starts this skill in a managed session profile that carries only its tools, which lowers startup context:
+
+```bash
+python3 <skill-dir>/scripts/launch.py [--host agy] [--preset top|middle|fast] [--model ID] [--effort LEVEL] [host arguments...]
+```
+
+- It syncs the profile first with [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) or [scripts/sync_agy_agents.py](scripts/sync_agy_agents.py), stopping on hand edits (never `--force`), and takes model and effort from [references/agent-effort.md](references/agent-effort.md) (default `middle`).
+- It runs the binary directly. To keep a shell function or alias around the host, print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --print-args) || return; claude ${=args}` (zsh).
+- `claude` starts with `--strict-mcp-config`, so no configured MCP server loads. Opt tools or servers back in through `~/.claude/implement-lite.json` (`{"extra_tools": {"session": []}, "mcp_config": {"session": []}}`), or built-in tools on `agy` through `~/.gemini/config/implement-lite.json` (`extra_tools` only).
+- On `agy` the managed plugin is visible to every session while enabled; `agy plugin disable implement-lite` hides it.
+
+The workflow below is the same with or without the profile.
+
 ## Workflow
 
 ### 1. Intake & workspace setup

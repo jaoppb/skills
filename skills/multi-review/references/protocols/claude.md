@@ -18,11 +18,13 @@ Coordinators and workers run as scoped Claude Code agent profiles so each turn c
 ps -o args= -p $PPID | grep -- '--agent multi-review:coordinator'
 ```
 
-If that prints nothing and your system prompt does not name you the managed `multi-review:coordinator` profile, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `AskUserQuestion` to relaunch the coordinator with the printed flags (a session cannot re-scope itself):
+If that prints nothing and your system prompt does not name you the managed `multi-review:coordinator` profile, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `AskUserQuestion` to relaunch the coordinator with the launch entry point (a session cannot re-scope itself):
 
 ```bash
-claude $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args coordinator) --model <model-id> --effort <effort>
+python3 <skill-dir>/scripts/launch.py [--preset N]
 ```
+
+[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model and `--effort` from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`4`, default 2; `--model` and `--effort` win), and runs `claude` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `claude`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --print-args) || return; claude ${=args}` (zsh).
 
 **Preflight.** Before spawning any `--kind claude` reviewer workers, the coordinator runs:
 

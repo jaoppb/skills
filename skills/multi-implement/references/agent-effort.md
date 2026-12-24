@@ -2,6 +2,8 @@
 
 Single source of truth for coordinator and worker model tiers and selectable presets. Pair the chosen preset row with your host protocol ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) in [topology.md](topology.md) when starting agents.
 
+[../scripts/launch.py](../scripts/launch.py) starts a `claude` or `agy` coordinator from the preset table below (`--preset`, default 2). It carries the same coordinator values, and `scripts/test_launch.py` fails when they disagree.
+
 ## Default (Preset 2: Coordinator = Middle, Worker = Fast)
 
 | Role | Family (`--kind`) | Agent | Effort | Protocol |

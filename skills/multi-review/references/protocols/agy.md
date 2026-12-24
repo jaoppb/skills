@@ -16,11 +16,13 @@ Antigravity always adds `manage_task` (and `send_message` on sub-agents). A scop
 
 **Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-review` between runs, and agents never toggle it. Per-agent MCP scoping is unverified: every profile sets the documented `inheritMcp: false` and lists no MCP tool, but there is no MCP opt-in. `agy` hides its flags from `ps`, so no process-level self-check exists.
 
-**Coordinator self-check (fail loud).** A `--kind agy` coordinator first confirms its system prompt names it the managed `multi-review-coordinator` profile. If it does not, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `ask_question` to relaunch the coordinator with the printed flags (a session cannot re-scope itself):
+**Coordinator self-check (fail loud).** A `--kind agy` coordinator first confirms its system prompt names it the managed `multi-review-coordinator` profile. If it does not, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `ask_question` to relaunch the coordinator with the launch entry point (a session cannot re-scope itself):
 
 ```bash
-agy $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args coordinator) --model <model-id>
+python3 <skill-dir>/scripts/launch.py --host agy [--preset N]
 ```
+
+[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`4`, default 2; `--model` win), and runs `agy` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `agy`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --host agy --print-args) || return; agy ${=args}` (zsh).
 
 **Preflight.** Before spawning any `--kind agy` workers, the coordinator runs:
 

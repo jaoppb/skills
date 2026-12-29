@@ -6,12 +6,12 @@ Long runs, held workers, and context compaction can silently drop a confirmed de
 
 Right after the `grill-me` decisions settle (on `[GO <task>]`), record an **ephemeral, never-committed** ledger as a Tier 1 temp artifact (see the temp storage tiers) at `dod.md` in the task's scratch directory (`/tmp/skills/<repo>-<effort>/<task>/dod.md`, or `/tmp/skills/<repo>-<task-or-branch>/dod.md` when solo). One row per:
 
-- Issue acceptance criterion and confirmed `grill-me` decision.
+- Issue acceptance criterion and confirmed `grill-me` decision (for a batch, prefixed with its issue number).
 - Confirmed non-goal (a negative-boundary check that the diff stays out of it).
 - Authored non-code deliverable (config templates or keys, migrations, fixtures, docs).
 - Required verification item: the unfiltered full suite plus the applicable UI/runtime tier ([ui-verification.md](ui-verification.md)).
 
-**Scale proportionally.** Skip the separate file when the task is single-step, the issue's own checklist already covers every decision, non-goal, deliverable, and verification item, and compaction risk is low; build the PR table from that checklist instead. Always create it when `grill-me` added decisions or non-goals beyond the issue, non-code deliverables exist, a UI/runtime tier applies, or the worker may sit held or idle.
+**Scale proportionally.** Skip the separate file when the task is single-step, the issue's own checklist already covers every decision, non-goal, deliverable, and verification item, and compaction risk is low (never assume so for a `claude` worker with a long task); build the PR table from that checklist instead. Always create it when `grill-me` added decisions or non-goals beyond the issue, non-code deliverables exist, a UI/runtime tier applies, or the worker may sit held or idle.
 
 ## Record evidence before `gh pr create`
 

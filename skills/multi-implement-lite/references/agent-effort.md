@@ -2,14 +2,14 @@
 
 Single source of truth for coordinator and worker model tiers and selectable presets. Pair the chosen preset row with your host protocol ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) in [topology.md](topology.md) when starting agents.
 
-[../scripts/launch.py](../scripts/launch.py) starts a `claude` or `agy` coordinator from the preset table below (`--preset`, default 2). It carries the same coordinator values, and `scripts/test_launch.py` fails when they disagree.
+[../scripts/launch.py](../scripts/launch.py) starts a `claude` or `agy` coordinator from the preset table below (`--preset`, default 5). It carries the same coordinator values, and `scripts/test_launch.py` fails when they disagree.
 
-## Default (Preset 2: Coordinator = Middle, Worker = Fast)
+## Default (Preset 5: Coordinator = Fast, Worker = Fast)
 
 | Role | Family (`--kind`) | Agent | Effort | Protocol |
 |------|-------------------|-------|--------|----------|
-| Coordinator | `claude` | Claude Opus 5.6 (`claude-opus-5-6`) | medium | [protocols/claude.md](protocols/claude.md) |
-| Coordinator | `agy` | Gemini 4 Argon (`gemini-4-argon-medium`) | medium | [protocols/agy.md](protocols/agy.md) |
+| Coordinator | `claude` | Claude Sonnet 5.6 (`claude-sonnet-5-6`) | medium | [protocols/claude.md](protocols/claude.md) |
+| Coordinator | `agy` | Gemini 4 Hydrogen (`gemini-4-hydrogen-medium`) | medium | [protocols/agy.md](protocols/agy.md) |
 | Coordinator | `kiro` | Claude Sonnet (`<sonnet-id>` via `kiro-cli`) | medium | [protocols/kiro.md](protocols/kiro.md) |
 | Worker | `claude` | Claude Sonnet 5.6 (`claude-sonnet-5-6`) | medium | [protocols/claude.md](protocols/claude.md) |
 | Worker | `agy` | Gemini 4 Hydrogen (`gemini-4-hydrogen-medium`) | medium | [protocols/agy.md](protocols/agy.md) |
@@ -24,17 +24,20 @@ Model tiers from highest to lowest (every preset runs at `medium` effort by defa
 - **Middle:** `Claude Opus 5.6` (`claude-opus-5-6`) / `Gemini 4 Argon` (`gemini-4-argon-medium`) / Kiro `claude-sonnet-*` (`<sonnet-id>`)
 - **Fast:** `Claude Sonnet 5.6` (`claude-sonnet-5-6`) / `Gemini 4 Hydrogen` (`gemini-4-hydrogen-medium`) / Kiro `claude-sonnet-*` (`<sonnet-id>`, never Haiku for workers)
 
-The person can pick any preset below; **Preset 2** is the default. **Top is opt-in**: pick Preset 3 only for hard tasks such as large refactors or unclear designs, and say so in the worker's first prompt:
+The person can pick any preset below; **Preset 5** is the default. Pick Preset 2 when the graph itself is hard to plan (many tasks, unclear dependencies).
+
+**A worker above Fast is opt-in per task.** The worker column of Presets 1, 3 and 4 applies only to tasks the person names, for example a large refactor or an unclear design; every other worker of the run starts on the Fast tier. Record the task and the reason in the graph-confirmation record, and say so in that worker's first prompt. Never raise the tier of a whole run on your own:
 
 | Preset | Coordinator -> Worker | `claude` (Coordinator / Worker) | `agy` (Coordinator / Worker) | `kiro` (Coordinator / Worker) |
 |--------|-----------------------|---------------------------------|------------------------------|-------------------------------|
 | 1 | Top -> Middle | `claude-fable-5-2` / `claude-opus-5-6` (`--effort medium`) | `gemini-4-neon-medium` / `gemini-4-argon-medium` | `<opus-id>` / `<sonnet-id>` (`--effort medium`) |
-| **2 (default)** | Middle -> Fast | `claude-opus-5-6` / `claude-sonnet-5-6` (`--effort medium`) | `gemini-4-argon-medium` / `gemini-4-hydrogen-medium` | `<sonnet-id>` / `<sonnet-id>` (`--effort medium`) |
+| 2 | Middle -> Fast | `claude-opus-5-6` / `claude-sonnet-5-6` (`--effort medium`) | `gemini-4-argon-medium` / `gemini-4-hydrogen-medium` | `<sonnet-id>` / `<sonnet-id>` (`--effort medium`) |
 | 3 (opt-in Top) | Middle -> Top | `claude-opus-5-6` / `claude-fable-5-2` (`--effort medium`) | `gemini-4-argon-medium` / `gemini-4-neon-medium` | `<sonnet-id>` / `<opus-id>` (`--effort medium`) |
 | 4 (asymmetric) | `claude`: Top -> Middle; `agy`/`kiro`: Middle -> Fast | `claude-fable-5-2` / `claude-opus-5-6` (`--effort medium`) | `gemini-4-argon-medium` / `gemini-4-hydrogen-medium` | `<sonnet-id>` / `<sonnet-id>` (`--effort medium`) |
+| **5 (default)** | Fast -> Fast | `claude-sonnet-5-6` / `claude-sonnet-5-6` (`--effort medium`) | `gemini-4-hydrogen-medium` / `gemini-4-hydrogen-medium` | `<sonnet-id>` / `<sonnet-id>` (`--effort medium`) |
 
-- Coordinator and worker are different roles: by default (Preset 2), the coordinator plans the dependency graph, overlap, and merges on the middle tier (`Opus 5.6`, `Argon`, or Kiro `<sonnet-id>`), and each worker implements one task on the fast tier (`Sonnet 5.6`, `Hydrogen`, or Kiro `<sonnet-id>`). Every preset runs coordinators and workers at `medium` effort. The synced Kiro `multi-implement-lite-worker` profile pins `<sonnet-id>`; an opt-in Top worker passes `--model <opus-id>` at start.
+- Coordinator and worker are different roles: by default (Preset 5), both run on the fast tier (`Sonnet 5.6`, `Hydrogen`, or Kiro `<sonnet-id>`): the coordinator plans the dependency graph, overlap, and merges from start to finish, and each worker implements one task or batch. Every preset runs coordinators and workers at `medium` effort. The synced Kiro `multi-implement-lite-worker` profile pins `<sonnet-id>`; an opt-in Top worker passes `--model <opus-id>` at start.
 - A worker is always of the same family as its coordinator: take the worker row whose `--kind` matches the coordinator's ([topology.md](topology.md)).
 - Host-specific `--` flag syntax (`sync_claude_agents.py --print-start-args <role>` flags + `--model` + `--effort` on `claude`, `sync_agy_agents.py --print-start-args <role>` flag + `--model` on `agy`, `chat` + `--agent` + `--model` + `--effort` on `kiro`, bare start on other kinds) lives in [protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), and [protocols/fallback.md](protocols/fallback.md).
-- The person can override the preset (1–4) or any individual row; say so in the first prompt so the worker does not assume the default.
+- The person can override the preset (1–5) or any individual row; say so in the first prompt so the worker does not assume the default.
 - **Split (refine → implement), per task, opt-in:** a task can grill on the Top tier and implement on the run preset's worker tier, without touching the person's default model. The refine worker starts at the Top row of its host kind (`claude-fable-5-2` / `gemini-4-neon-medium` / `<opus-id>`) and, once its decisions are written back and `[DONE-READ <task>]` is accepted, is stopped and replaced by a fresh implement worker in the same pane and worktree started with `--model <implement-model>` from the run preset's worker column (procedure: "Split worker" in the host's "Stopping a Finished Worker" section of `protocols/<kind>.md`). Never switch models in place with `/model` (it opens a blocking dialog and can save the new model as the person's default). Hosts with no model flag ([protocols/fallback.md](protocols/fallback.md)) do not support the split. The default is no split.

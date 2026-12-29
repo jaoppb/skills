@@ -9,3 +9,4 @@ Every worker begins with a `grill-me` session with the person in its own pane (i
 - Decisions that need the person are asked in the worker's pane, never relayed through the coordinator.
 - Blocked tasks are not grilled before their worker exists (no coordinator-run grills and no early idle workers — see [dependency-graph.md](dependency-graph.md)); a task's worker is spawned only once all its blockers are merged, and it grills first in its own pane.
 - Only currently unblocked tasks grill in parallel; when multiple unblocked tasks spawn together, the coordinator tells the person which panes are waiting, and does not answer for them.
+- A batch ([dependency-graph.md](dependency-graph.md)) gets one combined grill: read every issue first, ask only what is still undecided across all of them, and write each decision back to the issue it belongs to. Scale to the work: small, clear issues need 1 to 3 questions in total, not per issue.

@@ -4,12 +4,13 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Preflight, Startup & Model Flags
 
-Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator` and `worker`, from [../claude-agents/coordinator.md](../claude-agents/coordinator.md) and [../claude-agents/worker.md](../claude-agents/worker.md)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
+Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, and the `bulk-reader` sub-agent, from [../claude-agents/](../claude-agents/)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
-| `multi-implement-lite:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Monitor`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Edit`, no `Agent`) |
-| `multi-implement-lite:worker` | `Read`, `Edit`, `Write`, `Bash`, `Monitor`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch` (no `Agent`) |
+| `multi-implement-lite:coordinator` | `Read`, `Grep`, `Glob`, `Bash`, `Monitor`, `Write`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` limited to `bulk-reader` (no `Edit`) |
+| `multi-implement-lite:worker` | `Read`, `Edit`, `Write`, `Bash`, `Monitor`, `Grep`, `Glob`, `Skill`, `AskUserQuestion`, `ToolSearch`, `Agent` limited to `bulk-reader` |
+| `multi-implement-lite:bulk-reader` | `Read`, `Grep`, `Glob` (read-only sub-agent on Haiku) |
 
 **Coordinator self-check (fail loud).** A `--kind claude` coordinator first confirms it is running as its managed profile:
 
@@ -23,7 +24,7 @@ If that prints nothing and your system prompt does not name you the managed `mul
 python3 <skill-dir>/scripts/launch.py [--preset N]
 ```
 
-[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model and `--effort` from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`4`, default 2; `--model` and `--effort` win), and runs `claude` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `claude`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --print-args) || return; claude ${=args}` (zsh).
+[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model and `--effort` from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`5`, default 5; `--model` and `--effort` win), and runs `claude` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `claude`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --print-args) || return; claude ${=args}` (zsh).
 
 **Preflight.** Before spawning any `--kind claude` workers, the coordinator runs:
 
@@ -42,7 +43,14 @@ Handle the exit code strictly:
 herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker) --model <model-id> --effort <effort>
 ```
 
-`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement-lite:<role> --strict-mcp-config` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement-lite:<role> --strict-mcp-config --autocompact 150k` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+
+**Context limits.** Everything in context is paid for again on every turn, so the managed plugin and start flags keep it small in both roles:
+
+- **Compaction at 150k tokens** (`--autocompact`, which overrides the person's saved window for this session only). Keep state in files: [../coordinator-rules.md](../coordinator-rules.md#run-state-file) for the coordinator; the issue's decisions and [../dod-ledger.md](../dod-ledger.md) for a worker.
+- **Whole-file `Read` calls over 350 lines are blocked** by a hook ([../../scripts/context_guard.py](../../scripts/context_guard.py)). Read a range with `offset` and `limit`, or ask the `bulk-reader`. Briefs, project rules, and skill files are exempt.
+- **Output of a successful shell command over 12,000 characters is shortened** to its start and end by the same script, with the full text in the file it names. Failed commands are not touched. A pipe such as `<tests> | tail` hides the exit code: run final checks without one, or with `set -o pipefail`.
+- **`bulk-reader`** (`Agent` with `multi-implement-lite:bulk-reader`) answers one specific question about large or many files with `path:line` bullets. Use it to understand unfamiliar code. Do not use it for debugging, design decisions, safety-critical code, or lines you are about to edit: read those yourself, and check any fact a decision rests on.
 
 **Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role extra tools or MCP servers without hand-editing managed files, configure `~/.claude/multi-implement-lite.json` (or `--config <path>`):
 

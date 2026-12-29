@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for sync_claude_agents.py.
 
-Identical across the skills that ship the script: every expectation is derived
-from the module's own SKILL_NAME and REVIEW_SKILLS.
+Shared with the other skills that ship the script, plus this skill's own
+bulk-reader agent, context guard hooks, and auto-compact window.
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -72,9 +73,13 @@ class SyncTestCase(unittest.TestCase):
 class RenderTests(SyncTestCase):
     def test_renders_manifest_roles_and_one_profile_per_lens(self) -> None:
         files = self.build()
-        expected = {sca.PLUGIN_MANIFEST, "agents/coordinator.md", "agents/worker.md"} | {
-            f"agents/{skill}-{lens}.md" for skill in sca.REVIEW_SKILLS for lens in LENSES
-        }
+        expected = {
+            sca.PLUGIN_MANIFEST,
+            sca.HOOK_SCRIPT,
+            "agents/bulk-reader.md",
+            "agents/coordinator.md",
+            "agents/worker.md",
+        } | {f"agents/{skill}-{lens}.md" for skill in sca.REVIEW_SKILLS for lens in LENSES}
         self.assertEqual(set(files), expected)
         self.assertEqual(json.loads(files[sca.PLUGIN_MANIFEST])["name"], sca.SKILL_NAME)
 
@@ -90,8 +95,51 @@ class RenderTests(SyncTestCase):
                 self.assertIn(required, tools)
             self.assertFalse([tool for tool in tools if tool.startswith("mcp__")])
             self.assertIn(f"`{sca.SKILL_NAME}:{role}`", files[f"agents/{role}.md"])
+            # Sub-agents are limited to the bulk reader.
+            self.assertIn(f"Agent({sca.SKILL_NAME}:bulk-reader)", tools)
+            self.assertNotIn("Agent", tools)
         coordinator_tools = frontmatter(files["agents/coordinator.md"])["tools"].split(", ")
         self.assertNotIn("Edit", coordinator_tools)
+
+    def test_bulk_reader_is_read_only_on_the_cheapest_model(self) -> None:
+        fields = frontmatter(self.build()["agents/bulk-reader.md"])
+        self.assertEqual(fields["name"], "bulk-reader")
+        self.assertEqual(fields["model"], "haiku")
+        self.assertEqual(fields["tools"], "Read, Grep, Glob")
+
+    def test_manifest_hooks_run_the_managed_script(self) -> None:
+        self.cli()
+        hooks = json.loads((self.out_dir / sca.PLUGIN_MANIFEST).read_text("utf-8"))["hooks"]
+        self.assertEqual(
+            {event: entries[0]["matcher"] for event, entries in hooks.items()},
+            {"PreToolUse": "Read", "PostToolUse": "Bash"},
+        )
+        target = self.root / "long.py"
+        target.write_text("x\n" * 1000, encoding="utf-8")
+        payload = json.dumps(
+            {
+                "hook_event_name": "PreToolUse",
+                "tool_name": "Read",
+                "tool_input": {"file_path": str(target)},
+            }
+        )
+
+        def run() -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                hooks["PreToolUse"][0]["hooks"][0]["command"],
+                shell=True,
+                input=payload,
+                capture_output=True,
+                text=True,
+                check=False,
+                env={**os.environ, "CLAUDE_PLUGIN_ROOT": str(self.out_dir)},
+            )
+
+        self.assertIn('"deny"', run().stdout)
+        # python3 exits 2 on a missing script, which would block every Read.
+        (self.out_dir / sca.HOOK_SCRIPT).unlink()
+        gone = run()
+        self.assertEqual((gone.returncode, gone.stdout), (0, ""))
 
     def test_lens_profiles_are_read_only_and_tier_pinned(self) -> None:
         files = self.build()
@@ -110,7 +158,8 @@ class RenderTests(SyncTestCase):
         for relpath, text in self.build().items():
             if relpath == sca.PLUGIN_MANIFEST:
                 continue
-            match = sca.PROVENANCE_RE.match(text)
+            script = relpath == sca.HOOK_SCRIPT
+            match = (sca.SCRIPT_PROVENANCE_RE if script else sca.PROVENANCE_RE).match(text)
             self.assertIsNotNone(match, relpath)
             self.assertEqual(sca.sha256(match.group(1) + text[match.end():]), match.group(2))
 
@@ -246,6 +295,19 @@ class SyncTests(SyncTestCase):
         self.assertEqual(self.cli("--force")[0], 0)
         self.assertEqual(self.cli("--check")[0], 0)
 
+    def test_hook_script_edits_conflict_and_old_versions_refresh(self) -> None:
+        self.cli()
+        target = self.out_dir / sca.HOOK_SCRIPT
+        current = target.read_text(encoding="utf-8")
+        target.write_text(current + "# mine\n", encoding="utf-8")
+        self.assertEqual(self.cli()[0], 2)
+        source = self.root / "old.py"
+        source.write_text("#!/usr/bin/env python3\nprint()\n", encoding="utf-8")
+        target.write_text(sca.render_hook_script(source), encoding="utf-8")
+        self.assertEqual(self.cli("--check")[0], 1)
+        self.assertEqual(self.cli()[0], 0)
+        self.assertEqual(target.read_text(encoding="utf-8"), current)
+
     def test_unmanaged_file_at_managed_path_is_a_conflict(self) -> None:
         (self.out_dir / "agents").mkdir(parents=True)
         (self.out_dir / "agents" / "worker.md").write_text("---\nname: worker\n---\n", "utf-8")
@@ -317,7 +379,8 @@ class StartArgsTests(SyncTestCase):
             self.assertEqual(code, 0)
             self.assertEqual(
                 out,
-                f"--plugin-dir {self.out_dir} --agent {sca.SKILL_NAME}:{role} --strict-mcp-config\n",
+                f"--plugin-dir {self.out_dir} --agent {sca.SKILL_NAME}:{role} --strict-mcp-config "
+                "--autocompact 150k\n",
             )
 
     def test_opted_in_mcp_config_is_passed_only_to_its_role(self) -> None:
@@ -328,8 +391,8 @@ class StartArgsTests(SyncTestCase):
         self.cli("--config", str(config))
         _, coordinator, _ = self.cli("--config", str(config), "--print-start-args", "coordinator")
         _, worker, _ = self.cli("--config", str(config), "--print-start-args", "worker")
-        self.assertTrue(coordinator.endswith(f"--strict-mcp-config --mcp-config {mcp}\n"))
-        self.assertTrue(worker.endswith("--strict-mcp-config\n"))
+        self.assertTrue(coordinator.endswith(f"--autocompact 150k --mcp-config {mcp}\n"))
+        self.assertTrue(worker.endswith("--autocompact 150k\n"))
 
     def test_out_dir_with_whitespace_is_rejected(self) -> None:
         self.out_dir = self.root / "with space" / "plugin"

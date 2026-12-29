@@ -21,3 +21,13 @@
   - **Request review from another user + `gh stack`:** Verify the PR requests review from the confirmed `--reviewer <handles>` and stop before merge. Stop the finished worker's agent (per its host protocol's "Stopping a Finished Worker" section in `protocols/<kind>.md`) once its PR is open and verified while keeping its worktree until merged onto base ([cleanup.md](cleanup.md)), and spawn downstream dependent/overlapping tasks stacked via `gh stack` (verifying `gh stack --help` in the target repo; `create`/`submit`/`sync` as needed when predecessors update or merge). Once a predecessor PR is merged onto base, clean up its proven worktree and branches ([cleanup.md](cleanup.md)) and sync/retarget any stacked downstream PRs (`gh stack sync`, or `gh pr edit --base <base>` + rebase).
 - **Permission classifier / host blocks.** If the host's permission classifier refuses `gh pr merge` or destructive git (`git branch -D`) unless the person has allowed it in their settings, a chat message such as "do it yourself" does not count. Do not look for another way: stop, say what you tried and why, and let the person merge or add the rule. When CI is configured, wait for the PR's check to be green (`gh pr checks <n> --watch` in the background) before asking.
 - When asked "what is next", read the real state first: `herdr agent list`, the open pull requests, the branch logs, and the project board, then answer from that.
+
+## Run state file
+
+The coordinator's context can be compacted at any time (`claude` sessions compact at about 150k tokens), so nothing the run depends on may live only in the conversation. Keep it in `/tmp/skills/<repo>-<effort>/coordinator/run.md`:
+
+- The confirmed graph: tasks, batches with their issues, edges with their reasons, splits, and tasks on a higher worker tier.
+- The PR merge/review policy with any reviewer handles, the branch-cleanup permission or opt-out, and any other decision or permission the person gave.
+- Per task: status, agent name, pane id, worktree, branch, PR, and any open `[HOLD <task>]` or question.
+
+Write it when the graph is confirmed and update it in the same turn as each change. After a compaction, read it before anything else and check it against `herdr agent list` and the open pull requests; the file and those win over the summary.

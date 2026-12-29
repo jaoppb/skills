@@ -21,7 +21,7 @@ Antigravity always adds `manage_task` (and `send_message` on sub-agents). A scop
 python3 <skill-dir>/scripts/launch.py --host agy [--preset N]
 ```
 
-[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`4`, default 2; `--model` win), and runs `agy` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `agy`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --host agy --print-args) || return; agy ${=args}` (zsh).
+[../../scripts/launch.py](../../scripts/launch.py) requires `HERDR_ENV=1`, syncs the profiles (installing `missing` and refreshing `stale` files, stopping on hand edits, never `--force`), takes model from the coordinator column of [../agent-effort.md](../agent-effort.md) (`--preset 1`–`5`, default 5; `--model` win), and runs `agy` with any extra arguments. It runs the binary directly, so to keep a shell function or alias around `agy`, let it print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --host agy --print-args) || return; agy ${=args}` (zsh).
 
 **Preflight.** Before spawning any `--kind agy` workers, the coordinator runs:
 

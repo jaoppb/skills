@@ -45,7 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 SKILL_NAME = "multi-implement-lite"
 PROFILE_ROLE = "coordinator"
 REQUIRE_HERDR = True
-DEFAULT_PRESET = "2"
+DEFAULT_PRESET = "5"
 # preset -> host -> (model, effort). Mirrors references/agent-effort.md;
 # test_launch.py fails when they disagree. agy encodes effort in the model ID.
 PRESETS: dict[str, dict[str, tuple[str, str | None]]] = {
@@ -53,6 +53,7 @@ PRESETS: dict[str, dict[str, tuple[str, str | None]]] = {
     "2": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-argon-medium", None)},
     "3": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-argon-medium", None)},
     "4": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-argon-medium", None)},
+    "5": {"claude": ("claude-sonnet-5-6", "medium"), "agy": ("gemini-4-hydrogen-medium", None)},
 }
 
 HOSTS = ("claude", "agy")

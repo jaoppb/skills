@@ -7,6 +7,12 @@ description: "Coordinate several autonomous coding agents (Claude, Antigravity, 
 
 Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration work: one coordinator agent and several worker agents, one per task or small batch, each in its own Herdr worktree (requires the companion `herdr` and `grill-me` skills installed alongside it, with zero `diff-review` or `plan-review` dependencies). Load the `herdr` skill first for the CLI itself; this skill is the working method on top of it. Detect your host `--kind` from `herdr agent list` (matching `$HERDR_PANE_ID`) and load **only** the matching protocol runbook ([references/protocols/claude.md](references/protocols/claude.md), [references/protocols/agy.md](references/protocols/agy.md), [references/protocols/kiro.md](references/protocols/kiro.md), or [references/protocols/fallback.md](references/protocols/fallback.md) for any other kind). The workflow details live in the reference files linked below; read the one that matches the step you are on.
 
+## `tools agents` (optional companion)
+
+The `tools` CLI ([jaoppb/tools](https://github.com/jaoppb/tools), **v0.8.0 or newer** with the `agents` feature) does the mechanical steps of this skill: spawning, tagged messages, run state, pushing, PR checks, merging, overlap and cleanup. It changes nothing the person decides, and the skill works without it.
+
+Coordinator and every worker probe **once per run**: `tools agents spawn --help`. Exit 0: use `tools agents` for each step the references name, and do not read [references/manual.md](references/manual.md) except for a section a reference sends you to. Anything else: say that this run uses the manual steps because `tools agents` (v0.8.0 or newer) is unavailable, then follow [references/manual.md](references/manual.md). Do not offer to install it.
+
 ## Roles
 
 - **Coordinator** (the session that owns the whole effort): owns the task tree, shared documents, the dependency graph, and the people-facing decisions. It does not implement the workers' tasks.
@@ -42,6 +48,7 @@ Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration wo
 | [scripts/context_guard.py](scripts/context_guard.py) | Hooks the `claude` plugin installs: block whole-file reads over 350 lines and shorten long output of successful shell commands |
 | [scripts/sync_agy_agents.py](scripts/sync_agy_agents.py) | Idempotent `~/.gemini/config/plugins/multi-implement-lite/` sync, `--check` preflight, and `--print-start-args` rendering scoped `multi-implement-lite-coordinator` and `multi-implement-lite-worker` (plus `-<mcp>` per-task) profiles from [references/agy-agents/](references/agy-agents/) |
 | [scripts/sync_kiro_agents.py](scripts/sync_kiro_agents.py) | Idempotent `~/.kiro/agents/` sync and `--check` preflight rendering `multi-implement-lite-*` profiles from [references/kiro-agents/](references/kiro-agents/) |
+| [references/manual.md](references/manual.md) | The manual steps, read when the `tools agents` probe fails or a reference names a section |
 | [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, batching small tasks, spawning unblocked tasks on merge, dispatching `[GO <task>]` after `[DONE-READ]`, and re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |
 | [references/ui-verification.md](references/ui-verification.md) | 3-tier UI and runtime verification ladder, harness discovery, and the **Unverified manually** disclosure |

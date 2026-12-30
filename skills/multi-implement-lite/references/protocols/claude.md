@@ -88,7 +88,7 @@ Several `--mcp` flags select `worker+<sorted-names>`, written at that moment (a 
 - If the server is **already in** the worker's profile (for example an expired OAuth sign-in), ask the person to run `/mcp` in the worker's pane and sign in again; no restart is needed.
 - Otherwise record the worker's session UUID (`agent_session.value` from `herdr agent get <name>`), stop the worker, and restart it with `-- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker --mcp <name>...) --model <model-id> --effort <effort> --resume <session-uuid>`.
 
-On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. `tools agents spawn` confirms it ([../topology.md](../topology.md)); on the manual steps follow [../manual.md](../manual.md#startup-failures). Never re-run `herdr agent start` and never press a key outside that procedure.
 
 When `herdr agent start` fails with `agent_pane_busy` because the pane's shell is still loading its environment (for example after `direnv allow` or `nix print-dev-env`), use the `Monitor` tool with an `until` loop rather than a foreground `Bash` `sleep` loop to wait for the shell prompt to return before retrying `herdr agent start`.
 

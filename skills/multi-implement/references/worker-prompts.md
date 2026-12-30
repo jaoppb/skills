@@ -3,9 +3,9 @@
 ## Sending a prompt
 
 1. Say what to do first (for example `git fetch origin && git rebase origin/main`), then the scope, then where to stop. Workers automatically push and create the pull request once their review approves, then report `[DONE <task>]`; workers still never merge (the coordinator executes the confirmed PR policy).
-2. Check `<name>` is ready first ([reporting-protocol.md](reporting-protocol.md)), then send `herdr agent prompt <name> "<text>"`, which natively submits text and Enter. Check with `herdr agent get <name>` that the agent transitioned to `working`. Only send `herdr agent send-keys <name> enter` if inspection shows the prompt text remained pasted but unsubmitted in the pane (and ensure `<name>` is neither `blocked` on a dialog nor waiting at `[WAITING-FOR-PERSON]`).
+2. `spawn` sends the first prompt and `go`/`hold` deliver themselves ([reporting-protocol.md](reporting-protocol.md)). For any other prompt, check `<name>` is ready first ([reporting-protocol.md](reporting-protocol.md)), then send `herdr agent prompt <name> "<text>"`, which natively submits text and Enter. Check with `herdr agent get <name>` that the agent transitioned to `working`. Only send `herdr agent send-keys <name> enter` if inspection shows the prompt text remained pasted but unsubmitted in the pane (and ensure `<name>` is neither `blocked` on a dialog nor waiting at `[WAITING-FOR-PERSON]`).
 3. Do not use `agent prompt --wait`. After sending, confirm the start with `herdr agent wait <name> --until working --timeout 15000`, then end your turn when the worker will report back; wait for the outcome only on a pane that sends nothing back, as in [reporting-protocol.md](reporting-protocol.md#waiting-between-agents-always-herdr-agent-wait---until), and never on yourself.
-4. Never send a prompt or keys to an agent that is `blocked` on a dialog or whose latest visible turn ends with `[WAITING-FOR-PERSON]` ([reporting-protocol.md](reporting-protocol.md)): read its screen and tell the person which pane is waiting. The only exception is the guarded workspace trust confirmation at startup in [topology.md](topology.md).
+4. Never send a prompt or keys to an agent that is `blocked` on a dialog or whose latest visible turn ends with `[WAITING-FOR-PERSON]` ([reporting-protocol.md](reporting-protocol.md)): read its screen and tell the person which pane is waiting. The only exception is the guarded workspace trust confirmation at startup ([manual.md](manual.md#startup-failures)).
 5. After the first prompt, steer a worker only with the tagged control messages `[GO <task>]`, `[HOLD <task>]`, or `[RETAG <task>]` ([reporting-protocol.md](reporting-protocol.md#coordinator-to-worker-control-messages)): one inline paragraph that starts with the tag and fills every mandatory field. A worker does not implement on an untagged or incomplete go.
 
 ## Reading a worker
@@ -15,6 +15,7 @@
 
 ## First prompt of a worker (checklist)
 
+- The `tools agents` rule: the worker probes once on its own ([SKILL.md](../SKILL.md#tools-agents-optional-companion)), and reports with `tools agents report ... --to <coordinator-pane>` when the probe passes.
 - The task id and where its plan lives.
 - For a task recorded as split ([agent-effort.md](agent-effort.md)): tell the refine worker its decisions must stand alone for a fresh implementer, because it is stopped after `[DONE-READ <task>]` and its conversation is not carried over: write every decision, expected file, and test intent back into the issue or plan, and say in `[DONE-READ <task>]` that it did. The implement worker's first prompt is this checklist (without the grill) plus a complete `[GO <task>]`.
 - The worker's host protocol file ([protocols/claude.md](protocols/claude.md), [protocols/agy.md](protocols/agy.md), [protocols/kiro.md](protocols/kiro.md), or [protocols/fallback.md](protocols/fallback.md)) so the worker loads only its own host's skill, ask/sentinel, and review-dispatch mechanics.

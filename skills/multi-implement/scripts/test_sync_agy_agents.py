@@ -366,7 +366,7 @@ class PluginStateTests(SyncTestCase):
         code, out, err = self.cli("--check")
         self.assertEqual(code, 1)
         self.assertIn("missing", out)
-        self.assertEqual(err, "")
+        self.assertNotIn("disabled", err)
 
 
 class StartArgsTests(SyncTestCase):

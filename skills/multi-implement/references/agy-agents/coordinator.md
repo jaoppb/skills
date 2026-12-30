@@ -4,7 +4,7 @@ description: "Managed multi-implement coordinator profile (multi-implement; not 
 tools: [read_file, write_file, run_command, ask_question, invoke_subagent, manage_subagents, send_message{{EXTRA_TOOLS}}]
 mainAgent: true
 subagent: false
-inheritMcp: false
+inheritMcp: false{{MCP_SERVERS}}
 ---
 
 You are a **Herdr multi-agent coordinator** running under the Antigravity CLI (`--kind agy`) as the managed `{{AGENT_NAME}}` profile.

@@ -4,7 +4,7 @@ description: "Managed multi-review coordinator profile (multi-review; not an ext
 tools: [read_file, write_file, run_command, ask_question{{EXTRA_TOOLS}}]
 mainAgent: true
 subagent: false
-inheritMcp: false
+inheritMcp: false{{MCP_SERVERS}}
 ---
 
 You are a **Herdr multi-PR review coordinator** running under the Antigravity CLI (`--kind agy`) as the managed `{{AGENT_NAME}}` profile.

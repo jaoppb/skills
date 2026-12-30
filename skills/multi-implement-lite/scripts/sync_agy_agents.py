@@ -39,6 +39,10 @@ cannot reference them, so their server definitions, secrets included, are
 copied into the frontmatter of that entry's worker profiles, which are written
 readable by the owner only. A profile gets all tools of each server it lists.
 
+Role profiles list the `ai-memory` server of `<out-dir>/../../mcp_config.json`
+by name by default, so nothing is copied; `"ai_memory": false` in the config
+turns this off.
+
 Each managed `.md` file embeds an HTML provenance comment immediately after its
 YAML frontmatter (`<!-- <skill>-managed: sha256=<digest> -->`).
 
@@ -73,13 +77,14 @@ DEFAULT_OUT_DIR = Path.home() / ".gemini" / "config" / "plugins" / SKILL_NAME
 CONFIG_FILENAME = f"{SKILL_NAME}.json"
 PLUGIN_STATE_FILENAME = "config.json"
 ROLES = ("coordinator", "worker")
-CONFIG_KEYS = frozenset({"extra_tools", "mcps"})
+CONFIG_KEYS = frozenset({"ai_memory", "extra_tools", "mcps"})
 MCP_ENTRY_KEYS = frozenset({"mcp_config", "extra_tools"})
 MCP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 PRIVATE_MODE = 0o600
 CONFIG_ROLE_KEYS = frozenset({"shared", *ROLES})
 TIER_MODELS = {"flagship": "pro", "fast/balanced": "flash"}
 PLUGIN_MANIFEST = "plugin.json"
+MEMORY_SERVER = "ai-memory"
 
 TOOL_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 LENS_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
@@ -201,6 +206,8 @@ def load_config(config_path: Path, *, required: bool) -> dict[str, object]:
     unknown_top = sorted(set(payload) - CONFIG_KEYS)
     if unknown_top:
         raise SyncError(f"unknown key(s) in '{config_path}': {', '.join(unknown_top)}")
+    if not isinstance(payload.get("ai_memory", True), bool):
+        raise SyncError(f"'ai_memory' in '{config_path}' must be true or false")
 
     block = payload.get("extra_tools", {})
     if not isinstance(block, dict):
@@ -358,6 +365,43 @@ def plugin_manifest() -> str:
     )
 
 
+def memory_enabled(config_path: Path) -> bool:
+    """The off switch: `"ai_memory": false` in the already validated host config."""
+    try:
+        payload = json.loads(config_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    return payload.get("ai_memory", True)
+
+
+def plan_memory(config_path: Path, out_dir: Path) -> tuple[bool, str]:
+    """Return (whether role profiles name the global server, warning)."""
+    if not memory_enabled(config_path):
+        return False, ""
+    global_config = config_root(out_dir) / "mcp_config.json"
+    try:
+        payload = json.loads(global_config.read_text(encoding="utf-8"))
+        found = isinstance(payload["mcpServers"][MEMORY_SERVER], dict)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
+        found = False
+    if found:
+        return True, ""
+    return False, (
+        f"warning: no '{MEMORY_SERVER}' MCP server in '{global_config}'; agents start without "
+        "ai-memory (register it under `mcpServers` in that file)"
+    )
+
+
+def mcp_servers_block(servers: dict[str, dict]) -> str:
+    """Frontmatter `mcpServers` list; an entry with only a name refers to agy's global config."""
+    # JSON is valid YAML flow syntax and keeps every value escaped on one line.
+    block = "".join(
+        f"\n  - {json.dumps({'name': name, **definition})}"
+        for name, definition in servers.items()
+    )
+    return f"\nmcpServers:{block}" if block else ""
+
+
 def build_expected_files(
     *,
     review_dirs: dict[str, Path],
@@ -365,18 +409,20 @@ def build_expected_files(
     extra_tools: dict[str, Iterable[str]] | None = None,
     mcps: dict[str, dict] | None = None,
     mcp_combos: Iterable[tuple[str, ...]] = (),
+    memory: bool = False,
 ) -> dict[str, str]:
     """Render every managed plugin file in memory, keyed by path relative to --out-dir."""
     extra_tools = extra_tools or {}
     mcps = mcps or {}
     files: dict[str, str] = {PLUGIN_MANIFEST: plugin_manifest()}
 
+    memory_block = mcp_servers_block({MEMORY_SERVER: {}} if memory else {})
     for role in ROLES:
         extras = format_extra_tools(extra_tools.get(role, ()), source=f"{role} extra_tools")
         agent_name = f"{SKILL_NAME}-{role}"
         files[f"agents/{agent_name}.md"] = render_with_provenance(
             read_template(templates_dir, f"{role}.md"),
-            {"AGENT_NAME": agent_name, "EXTRA_TOOLS": extras, "MCP_SERVERS": ""},
+            {"AGENT_NAME": agent_name, "EXTRA_TOOLS": extras, "MCP_SERVERS": memory_block},
         )
 
     worker_template = read_template(templates_dir, "worker.md")
@@ -391,17 +437,14 @@ def build_expected_files(
         for name in names:
             tools.extend(mcps[name]["extra_tools"])
             merge_servers(servers, mcps[name]["servers"], f"mcps {', '.join(names)}")
-        # JSON is valid YAML flow syntax and keeps every value escaped on one line.
-        block = "".join(
-            f"\n  - {json.dumps({'name': name, **definition})}"
-            for name, definition in servers.items()
-        )
+        if memory:
+            servers.setdefault(MEMORY_SERVER, {})
         files[f"agents/{agent_name}.md"] = render_with_provenance(
             worker_template,
             {
                 "AGENT_NAME": agent_name,
                 "EXTRA_TOOLS": format_extra_tools(tools, source=f"mcps {', '.join(names)}"),
-                "MCP_SERVERS": f"\nmcpServers:{block}" if block else "",
+                "MCP_SERVERS": mcp_servers_block(servers),
             },
         )
 
@@ -722,11 +765,15 @@ def main(argv: list[str] | None = None) -> int:
         if selected_mcps and args.print_start_args == "coordinator":
             raise SyncError("--mcp is only supported with --print-start-args worker")
         combos = (tuple(sorted(selected_mcps)),) if len(selected_mcps) >= 2 else ()
+        memory, warning = plan_memory(config_path, args.out_dir)
+        if warning and not args.print_start_args:
+            print(warning, file=sys.stderr)
         expected = build_expected_files(
             review_dirs={
                 name: getattr(args, f"{name.replace('-', '_')}_dir") for name in REVIEW_SKILLS
             },
             extra_tools={role: config[role]["extra_tools"] for role in ROLES},  # type: ignore[index]
+            memory=memory,
             mcps=mcps,
             mcp_combos=combos,
         )

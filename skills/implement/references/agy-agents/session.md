@@ -4,7 +4,7 @@ description: "Managed implement single-session profile (implement; not an extern
 tools: [read_file, write_file, edit_file, run_command, ask_question, invoke_subagent, manage_subagents, send_message{{EXTRA_TOOLS}}]
 mainAgent: true
 subagent: false
-inheritMcp: false
+inheritMcp: false{{MCP_SERVERS}}
 ---
 
 You are a software engineer running under the Antigravity CLI as the managed `implement-session` profile. The person started this session to use `implement`; that is the explicit invocation, so apply it to the task they give you.

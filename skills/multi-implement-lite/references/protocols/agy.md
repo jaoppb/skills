@@ -34,7 +34,7 @@ Handle the exit code strictly:
 - **Exit `1` (`missing` or `stale` files)**: Run `python3 <skill-dir>/scripts/sync_agy_agents.py` once to install or refresh untouched managed files automatically. If that run fails, stop and ask the person via `ask_question`.
 - **Exit `1` (`error:` — plugin disabled by the person, invalid machine-local config) or Exit `2` (hand-edited/unmanaged file, or unsafe symlink/non-directory/non-regular target)**: **Never** pass `--force` or run `agy plugin enable` silently. Report the exact error to the person and ask via `ask_question` how to proceed.
 
-**Startup.** Look up `<model-id>` for the role in [../agent-effort.md](../agent-effort.md) (the role profiles pin no model). Antigravity's `agy models` catalog encodes effort inside `<model-id>` (for example `gemini-4-argon-medium` for Top, `gemini-4-neon-medium` for Middle, and `gemini-helium-medium` for Fast — inspect live IDs with `agy models`), so pass the role's printed flag plus `--model` alone after `--`:
+**Startup.** Look up `<model-id>` for the role in [../agent-effort.md](../agent-effort.md) (the role profiles pin no model). Antigravity's `agy models` catalog encodes effort inside `<model-id>` (for example `gemini-4-carbon-medium` for Top, `gemini-4-neon-medium` for Middle, and `gemini-helium-medium` for Fast — inspect live IDs with `agy models`), so pass the role's printed flag plus `--model` alone after `--`:
 
 ```bash
 herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args worker) --model <model-id>

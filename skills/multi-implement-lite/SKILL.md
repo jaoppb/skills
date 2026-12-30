@@ -45,6 +45,7 @@ Streamlined Herdr multi-agent orchestration for lower-risk or rapid-iteration wo
 | [references/dependency-graph.md](references/dependency-graph.md) | Building the dependency graph, overlap prediction, batching small tasks, spawning unblocked tasks on merge, dispatching `[GO <task>]` after `[DONE-READ]`, and re-checking with real diffs |
 | [references/grilling.md](references/grilling.md) | The grill every worker starts with |
 | [references/ui-verification.md](references/ui-verification.md) | 3-tier UI and runtime verification ladder, harness discovery, and the **Unverified manually** disclosure |
+| [references/hci-checklist.md](references/hci-checklist.md) | HCI checklist for design and UI changes, run before a screen is shown for approval |
 | [references/dod-ledger.md](references/dod-ledger.md) | Ephemeral, never-committed Definition of Done ledger (`PASS`/`DEVIATION`/`UNVERIFIED` with cited evidence) and the PR-body `## Definition of Done` checklist |
 | [references/agent-effort.md](references/agent-effort.md) | Model tiers and selectable presets (Presets 1–5, default Preset 5; a worker above Fast is opt-in per task) for coordinators and workers |
 | [references/topology.md](references/topology.md) | Creating worktrees and agents, protocol selection, names, and startup failures |

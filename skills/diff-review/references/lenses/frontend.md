@@ -10,7 +10,8 @@
 
 ## Mode Selection: Impeccable First, Built-In Fallback
 
-1. **Check for Impeccable**: Look for an installed Impeccable `audit` skill in the project or user skill roots (a project-local variant—such as a modified non-web one—wins over upstream `pbakaus/impeccable`; never vendor or copy Impeccable into the repo).
+1. **Check for Impeccable**: Look for an installed Impeccable `audit` skill in the project or user skill roots (never vendor or copy Impeccable into the repo).
+   - A **project-local** `audit` (upstream or a variant, such as a modified non-web one) never replaces the built-in checklist: run it **in addition to** the checklist below. Do not run it when the orchestrator reports it as skipped because it differs from the base branch ([diff-review §3](../../SKILL.md#3-open-discovery-of-external-specialist-agents)). A user-level `audit` replaces the checklist, as below.
    - If Impeccable `audit` is installed and initialized (e.g., `PRODUCT.md` present where required), run `audit` on the UI-bearing parts of the diff and map its severities (`P0` → `blocker`, `P1` → `material`, `P2/P3` → `nitpick`).
    - `critique` (scored UX review) is **not** part of the automated review loop; it stays with the user at PR review.
 2. **Built-In Fallback**: When Impeccable is not installed or not initialized (e.g., missing `PRODUCT.md`), run the built-in checklist below (unless a host workflow explicitly requires blocking on missing Impeccable setup).

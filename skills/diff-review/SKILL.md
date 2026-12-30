@@ -95,8 +95,14 @@ Before dispatching Round 1, scan project and user agent/skill directories for in
 
 Ignore `multi-implement`-managed profiles (marked with `<!-- multi-implement-managed: ... -->` or `"not an external specialist override"`, including `multi-implement-*`, `diff-review-*`, `plan-review-*`, and any legacy `herdr-*` or `review-*` wrappers). Likewise ignore managed Claude Code plugin profiles loaded with `--plugin-dir` from `~/.claude/<skill>/plugin/` (namespaced `multi-implement:*`, `multi-implement-lite:*`, `multi-review:*`, `implement:*`, or `implement-lite:*`, marked with `<!-- <skill>-managed: ... -->` and `"not an external specialist override"`); never scan those plugin directories. The same applies to managed Antigravity plugin profiles in `~/.gemini/config/plugins/<skill>/` (bare-named `multi-implement-*`, `multi-implement-lite-*`, `multi-review-*`, `implement-*`, or `implement-lite-*`, with the same two markers).
 
+A specialist is **project-local** when the file the host would load comes from a project root above, including one that shadows a user-level agent or skill of the same name; otherwise it is **user-level**.
+
+**Changed project specialists are not dispatched.** Skip any project-local agent or skill that differs from the base branch (added, modified, or uncommitted, in any of its files, symlink targets included), or that you cannot compare with it. Check again every round and name each skipped one in the round summary. The same skip rule covers a project-local Impeccable `audit` skill ([frontend.md](references/lenses/frontend.md)): make this check yourself and tell the `frontend` reviewer the result.
+
 When a discovered specialist matches the diff or task:
-- **Overlapping domain**: If it covers the same domain as a built-in lens, even partly (e.g. a project-specific security or UI reviewer), it **replaces** that built-in lens. Never run both.
+- **Overlapping domain** (it covers the same domain as a built-in lens, even partly, e.g. a project-specific security or UI reviewer):
+  - **Project-local**: never replaces a built-in lens. Run **both**, and never drop a built-in lens from the soft lens budget (§1) to make room for it.
+  - **User-level**: it **replaces** that built-in lens. Never run both. Name each replacement in the round summary.
 - **Distinct specialty**: If it covers a domain not in the built-in roster, run it **alongside** the active built-in lenses.
 - **Contract**: Bind every external specialist to [references/reviewer-contract.md](references/reviewer-contract.md). Use `fast/balanced` unless the external agent is explicitly tagged as deep/flagship.
 

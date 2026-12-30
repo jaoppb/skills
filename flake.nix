@@ -2,7 +2,7 @@
   description = "Development shell for jaoppb/skills";
 
   inputs = {
-    tools.url = "github:jaoppb/tools/v0.8.0";
+    tools.url = "github:jaoppb/tools/v0.8.1";
     nixpkgs.follows = "tools/nixpkgs";
   };
 

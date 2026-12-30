@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Preflight, Startup & Model Flags
 
-Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, and the `bulk-reader` sub-agent, from [../claude-agents/](../claude-agents/)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
+Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, one `worker-<mcp>` per `mcps` entry, and the `bulk-reader` sub-agent, from [../claude-agents/](../claude-agents/)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
@@ -43,7 +43,7 @@ Handle the exit code strictly:
 herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker) --model <model-id> --effort <effort>
 ```
 
-`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement-lite:<role> --strict-mcp-config --autocompact 150k` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+`--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-implement-lite:<role> --strict-mcp-config --autocompact 150k` on one line (plus `--mcp-config <path>...` for an opted-in role; [per-task MCP servers](#per-task-mcp-servers) add more). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
 
 **Context limits.** Everything in context is paid for again on every turn, so the managed plugin and start flags keep it small in both roles:
 
@@ -57,11 +57,34 @@ herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>
 ```json
 {
   "extra_tools": {"shared": [], "coordinator": ["mcp__tracker__get_issue"], "worker": []},
-  "mcp_config": {"shared": [], "coordinator": ["~/.claude/mcp/tracker.json"], "worker": []}
+  "mcp_config": {"shared": [], "coordinator": ["~/.claude/mcp/tracker.json"], "worker": []},
+  "mcps": {
+    "figma": {
+      "mcp_config": ["~/.claude/mcp/figma.json"],
+      "extra_tools": ["mcp__figma__*"],
+      "plugin_dir": ["~/.claude/plugins/cache/claude-plugins-official/figma/*"]
+    }
+  }
 }
 ```
 
-`extra_tools` are exact tool names appended to the role's allowlist (built-ins such as `WebSearch`, or `mcp__<server>__<tool>`; no patterns or wildcards). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions.
+`extra_tools` are tool names appended to the role's allowlist (built-ins such as `WebSearch`, exact `mcp__<server>__<tool>`, or server-level wildcards `mcp__<server>__*`; bare `*` and other patterns are rejected). `mcp_config` are paths to MCP JSON files the person maintains; the script only checks that they exist and passes them through as `--mcp-config`, never reading or copying server definitions.
+
+### Per-task MCP servers
+
+A `mcps` entry (name: lowercase letters, digits, `-`) is off until a task asks for it; only `mcp_config`, `extra_tools`, and `plugin_dir` are allowed keys. `plugin_dir` are companion plugin directories (a `*` version glob resolves to the newest match, and fails if none matches) passed as extra `--plugin-dir` flags. A normal sync renders one `worker-<name>` profile per entry, with the worker's tools plus the entry's `extra_tools`; context limits and `bulk-reader` stay the same.
+
+To give one worker the servers its task names, repeat `--mcp`:
+
+```bash
+herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker --mcp <name>) --model <model-id> --effort <effort>
+```
+
+Several `--mcp` flags select `worker+<sorted-names>`, written at that moment (a hand-edited one is refused). `--mcp` is for `worker` only, and an unknown name fails. `--check --mcp <name>...` checks a selection; for a combination it reports `missing` until first use.
+
+**Running-worker MCP recovery.** A started worker cannot gain a new MCP server or tool from inside its pane:
+- If the server is **already in** the worker's profile (for example an expired OAuth sign-in), ask the person to run `/mcp` in the worker's pane and sign in again; no restart is needed.
+- Otherwise record the worker's session UUID (`agent_session.value` from `herdr agent get <name>`), stop the worker, and restart it with `-- $(python3 <skill-dir>/scripts/sync_claude_agents.py --print-start-args worker --mcp <name>...) --model <model-id> --effort <effort> --resume <session-uuid>`.
 
 On first launch in a newly created worktree, Claude Code shows a blocking workspace trust prompt (for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
 

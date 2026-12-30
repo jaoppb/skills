@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind agy` 
 
 ## 1. Preflight, Startup & Model Flags
 
-Coordinators and workers run as scoped Antigravity agent profiles so each turn carries only the role's tools. [../../scripts/sync_agy_agents.py](../../scripts/sync_agy_agents.py) renders them (`multi-implement-lite-coordinator` and `multi-implement-lite-worker`, from [../agy-agents/coordinator.md](../agy-agents/coordinator.md), [../agy-agents/worker.md](../agy-agents/worker.md)) as a user-level plugin named `multi-implement-lite` in `~/.gemini/config/plugins/multi-implement-lite/`. Nothing is written to `.agents/` inside a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md). Plugin agents are selected by bare name, hence the `multi-implement-lite-` prefix.
+Coordinators and workers run as scoped Antigravity agent profiles so each turn carries only the role's tools. [../../scripts/sync_agy_agents.py](../../scripts/sync_agy_agents.py) renders them (`multi-implement-lite-coordinator`, `multi-implement-lite-worker`, and one `multi-implement-lite-worker-<mcp>` per `mcps` entry, from [../agy-agents/coordinator.md](../agy-agents/coordinator.md), [../agy-agents/worker.md](../agy-agents/worker.md)) as a user-level plugin named `multi-implement-lite` in `~/.gemini/config/plugins/multi-implement-lite/`. Nothing is written to `.agents/` inside a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md). Plugin agents are selected by bare name, hence the `multi-implement-lite-` prefix.
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
@@ -13,7 +13,7 @@ Coordinators and workers run as scoped Antigravity agent profiles so each turn c
 
 Antigravity always adds `manage_task` (and `send_message` on sub-agents). A scoped session also loses the built-in sub-agents and built-in skills; user-installed skills stay available.
 
-**Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-implement-lite` between runs, and agents never toggle it. Per-agent MCP scoping is unverified: every profile sets the documented `inheritMcp: false` and lists no MCP tool, but there is no MCP opt-in. `agy` hides its flags from `ps`, so no process-level self-check exists.
+**Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-implement-lite` between runs, and agents never toggle it. Every profile sets `inheritMcp: false`, so a worker reaches only the MCP servers its profile lists ([per-task MCP servers](#per-task-mcp-servers); inline `command` servers verified on agy 1.6.6, remote `url` servers not). `agy` hides its flags from `ps`, so no process-level self-check exists.
 
 **Coordinator self-check (fail loud).** A `--kind agy` coordinator first confirms its system prompt names it the managed `multi-implement-lite-coordinator` profile. If it does not, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `ask_question` to relaunch the coordinator with the launch entry point (a session cannot re-scope itself):
 
@@ -40,7 +40,7 @@ Handle the exit code strictly:
 herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args worker) --model <model-id>
 ```
 
-`--print-start-args <role>` refuses an unsynced or disabled plugin and prints `--agent multi-implement-lite-<role>` on one line. Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+`--print-start-args <role>` refuses an unsynced or disabled plugin and prints `--agent multi-implement-lite-<role>` on one line (`--mcp` selects another worker profile, below). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
 
 `agy` also exposes an optional `--effort` flag (`low|medium|high|xhigh|max`); omit it for standard preset starts and use it only when explicitly overriding the effort suffix on a run.
 
@@ -48,11 +48,28 @@ herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/sc
 
 ```json
 {
-  "extra_tools": {"shared": [], "coordinator": ["search_web"], "worker": []}
+  "extra_tools": {"shared": [], "coordinator": ["search_web"], "worker": []},
+  "mcps": {"figma": {"mcp_config": ["~/.gemini/config/mcp/figma.json"], "extra_tools": []}}
 }
 ```
 
 `extra_tools` are exact Antigravity tool names appended to the role's allowlist (no patterns or wildcards; Antigravity refuses to start an agent whose allowlist names an unknown tool).
+
+### Per-task MCP servers
+
+A `mcps` entry (name: lowercase letters, digits, `-`) is off until a task asks for it; only `mcp_config` and `extra_tools` are allowed keys. Each `mcp_config` file is `{"mcpServers": {"<server>": {...}}}` in Antigravity's server format. Unlike `claude`, a profile cannot reference the file, so the sync script **copies the definitions, secrets included,** into the profile and writes it readable by the owner only (mode `0600`). Never read, print, or commit those profiles. A profile gets all tools of each server it lists.
+
+To give one worker the servers its task names, repeat `--mcp`:
+
+```bash
+herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/scripts/sync_agy_agents.py --print-start-args worker --mcp <name>) --model <model-id>
+```
+
+A normal sync renders `multi-implement-lite-worker-<name>`; several `--mcp` flags select `multi-implement-lite-worker+<sorted-names>`, written at that moment. `--mcp` is for `worker` only, and an unknown name fails. `--check --mcp <name>...` checks a selection. Sync again after changing a definition; after removing an entry, delete the profiles reported `stale`, which still hold its definitions.
+
+The worker asks the person before an MCP call unless the person's `agy` permissions allow `mcp(<server>/<tool>)`; headless runs deny it. Never change those permissions yourself.
+
+**Running-worker MCP recovery.** A started worker cannot gain a new server. Record `agent_session.value` from `herdr agent get <name>`, stop the worker, and restart it with the `--mcp` flags plus `--conversation <conversation-id>`.
 
 On first launch in a newly created worktree, Antigravity shows a blocking workspace trust prompt (`Do you trust the contents of this project?` for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
 

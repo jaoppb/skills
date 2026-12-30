@@ -58,7 +58,7 @@ herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/sc
 
 `extra_tools` are exact Antigravity tool names appended to the role's allowlist (no patterns or wildcards; Antigravity refuses to start an agent whose allowlist names an unknown tool). Read-only lens profiles never receive extras.
 
-On first launch in a newly created worktree, Antigravity shows a blocking workspace trust prompt (`Do you trust the contents of this project?` for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. Follow the guarded trust confirmation in [../topology.md](../topology.md); never re-run `herdr agent start` and never press a key outside that procedure.
+On first launch in a newly created worktree, Antigravity shows a blocking workspace trust prompt (`Do you trust the contents of this project?` for the worktree path, with `Yes, I trust this folder` / `No, exit`), so `herdr agent start` fails with `agent_not_ready`. `tools agents spawn` confirms it ([../topology.md](../topology.md)); on the manual steps follow [../manual.md](../manual.md#startup-failures). Never re-run `herdr agent start` and never press a key outside that procedure.
 
 ## 2. Session Identity
 

@@ -17,7 +17,7 @@ Every worker's branch diff is reviewed by fresh read-only specialist reviewers u
 
 ## The report and pull request
 
-Once approved and project checks pass, the worker automatically pushes the branch (`git push -u origin <branch>`) and creates the pull request using `gh pr create`, unless `gh pr list --head <branch> --state open --json url,number --limit 1` shows an open PR for the branch (then the push updates it; skip `gh pr create` and report the existing PR URL).
+Once approved and project checks pass, the worker pushes and opens the PR with `tools agents finish <task> --title <title> --body-file <file> --checks <results>`, run in the task worktree; it sends `[DONE <task>]` itself. `--checks` carries the check result, the Review paragraph and the DoD rows listed below. `finish` never force-pushes (after rebasing a branch already on the remote, run `git push --force-with-lease` first). Push and open the PR by hand, then `report done` ([manual.md](manual.md#pushing-and-opening-the-pr)), when the probe failed, when `tools agents status` does not list the task, or under the **external reviewer + `gh stack`** policy (`finish` takes no reviewer and no stacked base).
 
 `[DONE <task>]` carries the PR URL, branch, approved HEAD commit, check result, and a Review paragraph ("Review: approved in round N") reporting per-lens round counts and fixed, rejected (with reason), and deferred (with reason) summaries, plus the DoD counts and every non-`PASS` ledger row verbatim ([dod-ledger.md](dod-ledger.md)). A `[DONE]` without an approved review or PR link is not ready.
 

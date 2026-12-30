@@ -55,7 +55,7 @@ DEFAULT_PRESET = "2"
 # preset -> host -> (model, effort). Mirrors references/agent-effort.md;
 # test_launch.py fails when they disagree. agy encodes effort in the model ID.
 PRESETS: dict[str, dict[str, tuple[str, str | None]]] = {
-    "1": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-argon-medium", None)},
+    "1": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-carbon-medium", None)},
     "2": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-neon-medium", None)},
     "3": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-neon-medium", None)},
     "4": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-neon-medium", None)},

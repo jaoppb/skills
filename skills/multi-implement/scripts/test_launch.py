@@ -11,6 +11,7 @@ import contextlib
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,13 @@ class LaunchTestCase(unittest.TestCase):
         env = mock.patch.dict(os.environ, {"HERDR_ENV": "1"})
         env.start()
         self.addCleanup(env.stop)
+        # `agy models` is faked: every preset model plus the tests' `other`.
+        ids = {hosts["agy"][0] for hosts in launch.PRESETS.values()} | {"other"}
+        models = mock.patch.object(
+            launch.subprocess, "run", return_value=models_result(*sorted(ids))
+        )
+        self.agy_models = models.start()
+        self.addCleanup(models.stop)
 
     def out_dir(self, host: str) -> Path:
         return self.root / host / "config" / "plugins" / launch.SKILL_NAME
@@ -86,6 +94,11 @@ class LaunchTestCase(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(out.count("\n"), 1, out)
         return out.split()
+
+
+def models_result(*ids: str, code: int = 0) -> subprocess.CompletedProcess:
+    stdout = "".join(f"{name}\tDisplay ({name})\n" for name in ids)
+    return subprocess.CompletedProcess(["agy", "models"], code, stdout, "Fetching...\n")
 
 
 def value_of(args: list[str], flag: str) -> str:
@@ -176,6 +189,51 @@ class SafetyTests(LaunchTestCase):
                     self.assertFalse(self.out_dir("claude").exists())
                 else:
                     self.assertEqual(code, 0, err)
+
+
+class AgyModelCheckTests(LaunchTestCase):
+    def assert_refused(self, *args: str, code: int = 1) -> str:
+        for mode in (("--print-args",), ()):
+            with self.subTest(mode=mode), mock.patch.object(launch.os, "execvp") as execvp:
+                status, out, err = self.run_launch(*mode, *args, host="agy")
+                self.assertEqual((status, out), (code, ""), err)
+                execvp.assert_not_called()
+                self.assertFalse(self.out_dir("agy").exists())
+        return err
+
+    def test_unlisted_preset_model_is_refused_and_listed_ones_are_named(self) -> None:
+        self.agy_models.return_value = models_result("gemini-x", "gemini-y")
+        err = self.assert_refused()
+        self.assertIn(launch.PRESETS[launch.DEFAULT_PRESET]["agy"][0], err)
+        self.assertIn("gemini-x, gemini-y", err)
+
+    def test_unlisted_explicit_model_is_refused(self) -> None:
+        self.assertIn("'gone'", self.assert_refused("--model", "gone"))
+
+    def test_model_id_must_match_whole(self) -> None:
+        model = launch.PRESETS[launch.DEFAULT_PRESET]["agy"][0]
+        self.agy_models.return_value = models_result(f"{model}-extra")
+        self.assert_refused()
+
+    def test_failing_agy_models_is_refused_even_with_output(self) -> None:
+        self.agy_models.return_value = models_result("other", code=3)
+        self.assertIn("exited 3", self.assert_refused("--model", "other"))
+
+    def test_empty_listing_is_refused(self) -> None:
+        self.agy_models.return_value = models_result()
+        self.assertIn("listed no models", self.assert_refused())
+
+    def test_timeout_is_refused(self) -> None:
+        self.agy_models.side_effect = subprocess.TimeoutExpired("agy", 60)
+        self.assertIn("'agy models' failed", self.assert_refused())
+
+    def test_missing_agy_exits_127(self) -> None:
+        self.agy_models.side_effect = FileNotFoundError("no agy")
+        self.assert_refused(code=127)
+
+    def test_claude_models_are_not_checked(self) -> None:
+        self.printed("--model", "anything")
+        self.agy_models.assert_not_called()
 
 
 class ExecTests(LaunchTestCase):

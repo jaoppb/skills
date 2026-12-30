@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Preflight, Startup & Model Flags
 
-Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, and one read-only `diff-review-<lens>` wrapper per lens, from [../claude-agents/coordinator.md](../claude-agents/coordinator.md), [../claude-agents/worker.md](../claude-agents/worker.md), [../claude-agents/diff-review-lens.md](../claude-agents/diff-review-lens.md)) as a session-only plugin named `multi-review` in `~/.claude/multi-review/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
+Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers (except `ai-memory`, added back below). [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, and one read-only `diff-review-<lens>` wrapper per lens, from [../claude-agents/coordinator.md](../claude-agents/coordinator.md), [../claude-agents/worker.md](../claude-agents/worker.md), [../claude-agents/diff-review-lens.md](../claude-agents/diff-review-lens.md)) as a session-only plugin named `multi-review` in `~/.claude/multi-review/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
@@ -44,6 +44,8 @@ herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>
 ```
 
 `--print-start-args <role>` refuses an unsynced plugin and prints `--plugin-dir <plugin-dir> --agent multi-review:<role> --strict-mcp-config` on one line (plus `--mcp-config <path>...` for an opted-in role). Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
+
+**ai-memory by default.** Coordinator and worker profiles get the person's user-scope `ai-memory` server (`mcpServers.ai-memory` in `~/.claude.json`) with all its tools (`mcp__ai-memory__*`). The sync copies that entry to `plugin/mcp/ai-memory.json`, readable by the owner only, and the startup flags pass it with `--mcp-config`. Review lenses do not get it: pass them the relevant decisions in the prompt. An `ai-memory` server already listed in a role's `mcp_config` wins over the detected one. `"ai_memory": false` in the host config turns this off; with no entry to copy, the sync prints one warning and agents start without ai-memory.
 
 **Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role extra tools or MCP servers without hand-editing managed files, configure `~/.claude/multi-review.json` (or `--config <path>`):
 

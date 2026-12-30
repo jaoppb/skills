@@ -33,6 +33,11 @@ Optional per-machine extras live in `<out-dir>/../../<skill>.json` (default
 paths to MCP JSON files the person maintains; they are only checked for
 existence and passed through as `--mcp-config` flags, never read or copied.
 
+The person's user-scope `ai-memory` server (`~/.claude.json`) is given to the
+role profiles by default: the entry is copied to `mcp/ai-memory.json` in
+--out-dir, readable by the owner only. An `ai-memory` server in a configured
+`mcp_config` wins; `"ai_memory": false` in the config turns this off.
+
 Each managed `.md` file embeds an HTML provenance comment immediately after its
 YAML frontmatter (`<!-- <skill>-managed: sha256=<digest> -->`).
 
@@ -65,10 +70,14 @@ TEMPLATES_DIR = SKILL_DIR / "references" / "claude-agents"
 DEFAULT_OUT_DIR = Path.home() / ".claude" / SKILL_NAME / "plugin"
 CONFIG_FILENAME = f"{SKILL_NAME}.json"
 ROLES = ("session",)
-CONFIG_KEYS = frozenset({"extra_tools", "mcp_config"})
+CONFIG_KEYS = frozenset({"ai_memory", "extra_tools", "mcp_config"})
 CONFIG_ROLE_KEYS = frozenset({"shared", *ROLES})
 TIER_MODELS = {"flagship": "opus", "fast/balanced": "sonnet"}
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+MEMORY_SERVER = "ai-memory"
+MEMORY_TOOLS = f"mcp__{MEMORY_SERVER}__*"
+MEMORY_MCP_FILE = f"mcp/{MEMORY_SERVER}.json"
+PRIVATE_MODE = 0o600
 
 TOOL_ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,127}$")
 SAFE_PATH_RE = re.compile(r"^/[A-Za-z0-9_./@+-]+$")
@@ -139,6 +148,8 @@ def load_config(config_path: Path, *, required: bool) -> dict[str, dict[str, lis
     unknown_top = sorted(set(payload) - CONFIG_KEYS)
     if unknown_top:
         raise SyncError(f"unknown key(s) in '{config_path}': {', '.join(unknown_top)}")
+    if not isinstance(payload.get("ai_memory", True), bool):
+        raise SyncError(f"'ai_memory' in '{config_path}' must be true or false")
 
     parsed: dict[str, dict[str, list[str]]] = {}
     for section in ("extra_tools", "mcp_config"):
@@ -282,11 +293,81 @@ def plugin_manifest() -> str:
     )
 
 
+def memory_enabled(config_path: Path) -> bool:
+    """The off switch: `"ai_memory": false` in the already validated host config."""
+    try:
+        payload = json.loads(config_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    return payload.get("ai_memory", True)
+
+
+def read_servers(path: Path) -> dict:
+    """Return a JSON file's `mcpServers`, or {} when it has none; never quote its contents."""
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    servers = payload.get("mcpServers") if isinstance(payload, dict) else None
+    return servers if isinstance(servers, dict) else {}
+
+
+def lists_memory_server(paths: Iterable[str]) -> bool:
+    return any(MEMORY_SERVER in read_servers(Path(path).expanduser()) for path in paths)
+
+
+def user_config_path(out_dir: Path) -> Path:
+    """`~/.claude.json`, where Claude Code keeps user-scope MCP servers."""
+    return Path(os.path.abspath(out_dir)).parent.parent.parent / ".claude.json"
+
+
+def plan_memory(
+    config_path: Path, out_dir: Path, configured: dict[str, list[str]]
+) -> tuple[dict | None, set[str], set[str], str]:
+    """Return (detected entry, roles given the tools, roles given the entry, warning).
+
+    A role whose configured `mcp_config` already lists the server keeps that one.
+    """
+    if not memory_enabled(config_path):
+        return None, set(), set(), ""
+    own = {role for role, paths in configured.items() if lists_memory_server(paths)}
+    rest = set(configured) - own
+    if not rest:
+        return None, own, set(), ""
+    user_config = user_config_path(out_dir)
+    entry = read_servers(user_config).get(MEMORY_SERVER)
+    if not isinstance(entry, dict):
+        warning = (
+            f"warning: no user-scope '{MEMORY_SERVER}' MCP server in '{user_config}'; agents start "
+            f"without ai-memory (register it with `claude mcp add --scope user {MEMORY_SERVER} "
+            "-- <command>`)"
+        )
+        return None, own, set(), warning
+    return entry, own | rest, rest, ""
+
+
+def with_memory_tools(extras: str, role: str, memory_roles: Iterable[str]) -> str:
+    if role not in memory_roles or MEMORY_TOOLS in extras.split(", "):
+        return extras
+    return f"{extras}, {MEMORY_TOOLS}"
+
+
+def with_memory_file(
+    paths: Iterable[str], role: str, file_roles: Iterable[str], out_dir: Path
+) -> list[str]:
+    paths = list(paths)
+    if role in file_roles and not lists_memory_server(paths):
+        paths.insert(0, str(Path(os.path.abspath(out_dir)) / MEMORY_MCP_FILE))
+    return paths
+
+
 def build_expected_files(
     *,
     review_dirs: dict[str, Path],
     templates_dir: Path = TEMPLATES_DIR,
     extra_tools: dict[str, Iterable[str]] | None = None,
+    memory_entry: dict | None = None,
+    memory_roles: Iterable[str] = (),
 ) -> dict[str, str]:
     """Render every managed plugin file in memory, keyed by path relative to --out-dir."""
     extra_tools = extra_tools or {}
@@ -294,6 +375,7 @@ def build_expected_files(
 
     for role in ROLES:
         extras = format_extra_tools(extra_tools.get(role, ()), source=f"{role} extra_tools")
+        extras = with_memory_tools(extras, role, memory_roles)
         files[f"agents/{role}.md"] = render_with_provenance(
             read_template(templates_dir, f"{role}.md"), {"EXTRA_TOOLS": extras}
         )
@@ -316,6 +398,9 @@ def build_expected_files(
                     "LENS_BODY": lens_body,
                 },
             )
+    if memory_entry is not None:
+        servers = {"mcpServers": {MEMORY_SERVER: memory_entry}}
+        files[MEMORY_MCP_FILE] = json.dumps(servers, indent=2) + "\n"
     return files
 
 
@@ -346,6 +431,11 @@ def inspect_target(path: Path, expected_text: str) -> tuple[str, str]:
         return "conflict", f"{path} (non-UTF-8 file not generated by sync_claude_agents.py)"
     except OSError as err:
         raise SyncError(f"cannot read '{path}': {err}") from err
+
+    if path.parent.name == "mcp" and path.name == f"{MEMORY_SERVER}.json":
+        # A generated copy of the person's own registration: any drift is stale.
+        private = not path.stat().st_mode & 0o077
+        return ("ok" if private and disk_text == expected_text else "stale"), str(path)
 
     if disk_text == expected_text:
         return "ok", str(path)
@@ -468,6 +558,10 @@ def sync_files(
                         "delete it if obsolete"
                     )
 
+    leftover = out_dir / MEMORY_MCP_FILE
+    if MEMORY_MCP_FILE not in expected and leftover.is_file():
+        print(f"stale  {leftover} is no longer used; delete it")
+
     if check:
         drift = False
         for relpath in sorted(expected):
@@ -486,7 +580,8 @@ def sync_files(
         elif dry_run:
             print(f"would write  {target} ({status})")
         else:
-            atomic_write(target, expected[relpath], mode)
+            private = relpath == MEMORY_MCP_FILE
+            atomic_write(target, expected[relpath], PRIVATE_MODE if private else mode)
             print(f"write  {target}")
     return 0
 
@@ -568,17 +663,28 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config_path, config_required = resolve_config_path(args.out_dir, args.config)
         config = load_config(config_path, required=config_required)
+        memory_entry, memory_roles, file_roles, warning = plan_memory(
+            config_path,
+            args.out_dir,
+            {role: config[role]["mcp_config"] for role in ROLES},
+        )
+        if warning and not args.print_start_args:
+            print(warning, file=sys.stderr)
         expected = build_expected_files(
             review_dirs={
                 name: getattr(args, f"{name.replace('-', '_')}_dir") for name in REVIEW_SKILLS
             },
             extra_tools={role: config[role]["extra_tools"] for role in ROLES},
+            memory_entry=memory_entry,
+            memory_roles=memory_roles,
         )
         if args.print_start_args:
             role = args.print_start_args
             print(
                 start_args(
-                    role, expected, out_dir=args.out_dir, mcp_config=config[role]["mcp_config"]
+                    role, expected, out_dir=args.out_dir, mcp_config=with_memory_file(
+                        config[role]["mcp_config"], role, file_roles, args.out_dir
+                    )
                 )
             )
             return 0

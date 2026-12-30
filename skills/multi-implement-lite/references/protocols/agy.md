@@ -44,6 +44,8 @@ herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/sc
 
 `agy` also exposes an optional `--effort` flag (`low|medium|high|xhigh|max`); omit it for standard preset starts and use it only when explicitly overriding the effort suffix on a run.
 
+**ai-memory by default.** Coordinator and worker profiles (including `worker-<mcp>`) list the `ai-memory` server of `~/.gemini/config/mcp_config.json` by name only, so no definition is copied. `agy` may ask before each memory call, and a headless run denies it without an `mcp(ai-memory/<tool>)` allow rule; the sync never changes permissions. Review lenses and `bulk-reader` do not get the server: pass them the relevant decisions in the prompt. A selected `mcps` entry that defines `ai-memory` wins over the name reference. `"ai_memory": false` in the host config turns this off; with no entry, the sync prints one warning and agents start without ai-memory.
+
 **Machine-local opt-in.** To give a role extra built-in tools without hand-editing managed files, configure `~/.gemini/config/multi-implement-lite.json` (or `--config <path>`):
 
 ```json

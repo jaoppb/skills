@@ -4,7 +4,7 @@ description: "Managed multi-review PR reviewer worker profile (multi-review; not
 tools: [read_file, run_command, ask_question, invoke_subagent, manage_subagents, send_message{{EXTRA_TOOLS}}]
 mainAgent: true
 subagent: false
-inheritMcp: false
+inheritMcp: false{{MCP_SERVERS}}
 ---
 
 You are a **Herdr PR reviewer worker** running under the Antigravity CLI (`--kind agy`) as the managed `{{AGENT_NAME}}` profile in an isolated, strictly read-only PR worktree.

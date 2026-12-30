@@ -15,7 +15,7 @@ Coordinators and workers run as scoped Antigravity agent profiles so each turn c
 
 Antigravity always adds `manage_task` (and `send_message` on sub-agents). A scoped session also loses the built-in sub-agents and built-in skills; user-installed skills stay available.
 
-**Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-implement` between runs, and agents never toggle it. Per-agent MCP scoping is unverified: every profile sets the documented `inheritMcp: false` and lists no MCP tool, but there is no MCP opt-in. `agy` hides its flags from `ps`, so no process-level self-check exists.
+**Verified limits (agy 1.5.22).** Antigravity has no session-only agent directory, so the plugin is visible to every `agy` session on the machine while enabled; the person may run `agy plugin disable multi-implement` between runs, and agents never toggle it. Per-agent MCP scoping is unverified: every profile sets the documented `inheritMcp: false`, and the only MCP server a profile lists is `ai-memory` (below); there is no other MCP opt-in. `agy` hides its flags from `ps`, so no process-level self-check exists.
 
 **Coordinator self-check (fail loud).** A `--kind agy` coordinator first confirms its system prompt names it the managed `multi-implement-coordinator` profile. If it does not, stop: do not triage, spawn, or prompt anything. Run the preflight below, then ask the person via `ask_question` to relaunch the coordinator with the launch entry point (a session cannot re-scope itself):
 
@@ -45,6 +45,8 @@ herdr agent start <name> --kind agy --pane <pane-id> -- $(python3 <skill-dir>/sc
 `--print-start-args <role>` refuses an unsynced or disabled plugin and prints `--agent multi-implement-<role>` on one line. Use the command substitution directly, never through an unquoted variable (zsh does not word-split `$var`).
 
 `agy` also exposes an optional `--effort` flag (`low|medium|high|xhigh|max`); omit it for standard preset starts and use it only when explicitly overriding the effort suffix on a run.
+
+**ai-memory by default.** Coordinator and worker profiles list the `ai-memory` server of `~/.gemini/config/mcp_config.json` by name only, so no definition is copied. `agy` may ask before each memory call, and a headless run denies it without an `mcp(ai-memory/<tool>)` allow rule; the sync never changes permissions. Review lenses do not get the server: pass them the relevant decisions in the prompt. `"ai_memory": false` in the host config turns this off; with no entry, the sync prints one warning and agents start without ai-memory.
 
 **Machine-local opt-in.** To give a role extra built-in tools without hand-editing managed files, configure `~/.gemini/config/multi-implement.json` (or `--config <path>`):
 

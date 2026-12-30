@@ -4,7 +4,7 @@ Host-specific mechanics for coordinators and workers running under `--kind claud
 
 ## 1. Preflight, Startup & Model Flags
 
-Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers. [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, one `worker-<mcp>` per `mcps` entry, and the `bulk-reader` sub-agent, from [../claude-agents/](../claude-agents/)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
+Coordinators and workers run as scoped Claude Code agent profiles so each turn carries only the role's tools and no inherited MCP servers (except `ai-memory`, added back below). [../../scripts/sync_claude_agents.py](../../scripts/sync_claude_agents.py) renders them (`coordinator`, `worker`, one `worker-<mcp>` per `mcps` entry, and the `bulk-reader` sub-agent, from [../claude-agents/](../claude-agents/)) as a session-only plugin named `multi-implement-lite` in `~/.claude/multi-implement-lite/plugin/`. Nothing is written to `~/.claude/agents/` or into a worktree, so every task worktree stays `git status -sb` clean for [../cleanup.md](../cleanup.md) and no other Claude session sees the profiles.
 
 | Profile | `tools` allowlist |
 |---------|-------------------|
@@ -51,6 +51,8 @@ herdr agent start <name> --kind claude --pane <pane-id> -- $(python3 <skill-dir>
 - **Whole-file `Read` calls over 350 lines are blocked** by a hook ([../../scripts/context_guard.py](../../scripts/context_guard.py)). Read a range with `offset` and `limit`, or ask the `bulk-reader`. Briefs, project rules, and skill files are exempt.
 - **Output of a successful shell command over 12,000 characters is shortened** to its start and end by the same script, with the full text in the file it names. Failed commands are not touched. A pipe such as `<tests> | tail` hides the exit code: run final checks without one, or with `set -o pipefail`.
 - **`bulk-reader`** (`Agent` with `multi-implement-lite:bulk-reader`) answers one specific question about large or many files with `path:line` bullets. Use it to understand unfamiliar code. Do not use it for debugging, design decisions, safety-critical code, or lines you are about to edit: read those yourself, and check any fact a decision rests on.
+
+**ai-memory by default.** Coordinator and worker profiles (including `worker-<mcp>`) get the person's user-scope `ai-memory` server (`mcpServers.ai-memory` in `~/.claude.json`) with all its tools (`mcp__ai-memory__*`). The sync copies that entry to `plugin/mcp/ai-memory.json`, readable by the owner only, and the startup flags pass it with `--mcp-config`. Review lenses and `bulk-reader` do not get it: pass them the relevant decisions in the prompt. An `ai-memory` server already listed in a role's `mcp_config` or a selected `mcps` entry wins over the detected one. `"ai_memory": false` in the host config turns this off; with no entry to copy, the sync prints one warning and agents start without ai-memory.
 
 **Machine-local opt-in.** `--strict-mcp-config` drops every MCP server the person has configured. To give a role extra tools or MCP servers without hand-editing managed files, configure `~/.claude/multi-implement-lite.json` (or `--config <path>`):
 

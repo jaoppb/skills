@@ -19,7 +19,8 @@ python3 <skill-dir>/scripts/launch.py [--host agy] [--preset top|middle|fast] [-
 
 - It syncs the profile first with [scripts/sync_claude_agents.py](scripts/sync_claude_agents.py) or [scripts/sync_agy_agents.py](scripts/sync_agy_agents.py), stopping on hand edits (never `--force`), and takes model and effort from [references/agent-effort.md](references/agent-effort.md) (default `middle`).
 - It runs the binary directly. To keep a shell function or alias around the host, print the arguments instead and stop on failure: `args=$(python3 <skill-dir>/scripts/launch.py --print-args) || return; claude ${=args}` (zsh).
-- `claude` starts with `--strict-mcp-config`, so no configured MCP server loads. Opt tools or servers back in through `~/.claude/implement-lite.json` (`{"extra_tools": {"session": []}, "mcp_config": {"session": []}}`), or built-in tools on `agy` through `~/.gemini/config/implement-lite.json` (`extra_tools` only).
+- `claude` starts with `--strict-mcp-config`, so no configured MCP server loads besides `ai-memory` (next point). Opt other tools or servers back in through `~/.claude/implement-lite.json` (`{"extra_tools": {"session": []}, "mcp_config": {"session": []}}`), or built-in tools on `agy` through `~/.gemini/config/implement-lite.json` (`extra_tools` only).
+- The session profile gets the person's user-scope `ai-memory` server by default (`~/.claude.json` on `claude`, copied to an owner-only file; `~/.gemini/config/mcp_config.json` on `agy`, referred to by name, where `agy` may ask before each call). Sub-agents do not get it: pass them the relevant decisions in the prompt. `"ai_memory": false` in the host config turns this off; with no entry, the sync prints one warning.
 - On `agy` the managed plugin is visible to every session while enabled; `agy plugin disable implement-lite` hides it.
 
 The workflow below is the same with or without the profile.

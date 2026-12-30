@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tests for sync_agy_agents.py.
 
-Identical across the skills that ship the script: every expectation is derived
-from the module's own SKILL_NAME and REVIEW_SKILLS.
+Shared with the other skills that ship the script, apart from PerTaskMcpTests:
+every expectation is derived from the module's own SKILL_NAME and REVIEW_SKILLS.
 """
 
 from __future__ import annotations
@@ -382,6 +382,138 @@ class StartArgsTests(SyncTestCase):
             code, out, _ = self.cli("--print-start-args", role)
             self.assertEqual(code, 0)
             self.assertEqual(out, f"--agent {saa.SKILL_NAME}-{role}\n")
+
+
+class PerTaskMcpTests(SyncTestCase):
+    def mcp_file(self, name: str, servers: object) -> str:
+        path = self.root / f"{name}.mcp.json"
+        path.write_text(json.dumps({"mcpServers": servers}), encoding="utf-8")
+        return str(path)
+
+    def make_config(self) -> Path:
+        config = self.root / "config.json"
+        figma = {"url": "https://figma.example/mcp", "headers": {"Authorization": "s3cret {{X}}"}}
+        linear = {"command": "linear-mcp", "args": ["--stdio"]}
+        config.write_text(
+            json.dumps(
+                {
+                    "extra_tools": {"worker": ["search_web"]},
+                    "mcps": {
+                        "figma": {"mcp_config": [self.mcp_file("figma", {"figma": figma})]},
+                        "linear": {
+                            "mcp_config": [self.mcp_file("linear", {"linear": linear})],
+                            "extra_tools": ["view_file"],
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        return config
+
+    def profile(self, suffix: str) -> Path:
+        return self.out_dir / "agents" / f"{saa.SKILL_NAME}-worker{suffix}.md"
+
+    def servers(self, text: str) -> list[dict]:
+        head = text.split("\n---\n", 1)[0]
+        return [json.loads(line[4:]) for line in head.split("\n") if line.startswith("  - ")]
+
+    def test_single_profile_embeds_definitions_privately_and_leaves_base_alone(self) -> None:
+        before = self.build()
+        config = self.make_config()
+        self.assertEqual(self.cli("--config", str(config))[0], 0)
+        self.assertEqual(self.cli("--config", str(config), "--check")[0], 0)
+        base = self.profile("").read_text("utf-8")
+        self.assertNotIn("mcpServers", base)
+        self.assertNotIn("s3cret", base)
+        self.assertIn("inheritMcp: false\n---\n", before[role_path("worker")])
+
+        text = self.profile("-figma").read_text("utf-8")
+        self.assertEqual(frontmatter(text)["name"], f"{saa.SKILL_NAME}-worker-figma")
+        self.assertIn("search_web", tools_of(text))
+        self.assertIn("inheritMcp: false\nmcpServers:\n", text)
+        self.assertEqual(
+            self.servers(text),
+            [
+                {
+                    "name": "figma",
+                    "url": "https://figma.example/mcp",
+                    "headers": {"Authorization": "s3cret {{X}}"},
+                }
+            ],
+        )
+        self.assertEqual(self.profile("-figma").stat().st_mode & 0o777, 0o600)
+
+        code, out, err = self.cli(
+            "--config", str(config), "--print-start-args", "worker", "--mcp", "figma"
+        )
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, f"--agent {saa.SKILL_NAME}-worker-figma\n")
+
+        # A profile others can read is drift, and sync restores it.
+        self.profile("-figma").chmod(0o644)
+        self.assertEqual(self.cli("--config", str(config), "--check")[0], 1)
+        self.cli("--config", str(config))
+        self.assertEqual(self.profile("-figma").stat().st_mode & 0o777, 0o600)
+
+    def test_combo_is_auto_written_and_checked(self) -> None:
+        config = self.make_config()
+        self.cli("--config", str(config))
+        flags = ("--mcp", "linear", "--mcp", "figma")
+        code, out, _ = self.cli("--config", str(config), "--check", *flags)
+        self.assertEqual(code, 1)
+        self.assertIn("worker+figma+linear.md", out)
+
+        code, out, err = self.cli("--config", str(config), "--print-start-args", "worker", *flags)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, f"--agent {saa.SKILL_NAME}-worker+figma+linear\n")
+        combo = self.profile("+figma+linear")
+        text = combo.read_text("utf-8")
+        self.assertEqual([s["name"] for s in self.servers(text)], ["figma", "linear"])
+        self.assertIn("view_file", tools_of(text))
+        self.assertEqual(combo.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.cli("--config", str(config), "--check", *flags)[0], 0)
+
+        combo.write_text(text + "\nedited\n", encoding="utf-8")
+        code, _, err = self.cli("--config", str(config), "--print-start-args", "worker", *flags)
+        self.assertEqual(code, 1)
+        self.assertIn("hand-edited", err)
+
+    def test_errors_for_coordinator_and_unknown_name(self) -> None:
+        config = self.make_config()
+        self.cli("--config", str(config))
+        for role, name, message in (
+            ("coordinator", "figma", "only supported with --print-start-args worker"),
+            ("worker", "unknown", "unknown MCP 'unknown'"),
+        ):
+            code, out, err = self.cli(
+                "--config", str(config), "--print-start-args", role, "--mcp", name
+            )
+            self.assertEqual((code, out), (1, ""))
+            self.assertIn(message, err)
+
+    def test_config_validation_errors_do_not_quote_secrets(self) -> None:
+        broken = self.root / "broken.json"
+        broken.write_text('{"mcpServers": {"a": "s3cret"', encoding="utf-8")
+        first = self.mcp_file("first", {"a": {"command": "one"}})
+        second = self.mcp_file("second", {"a": {"command": "two"}})
+        cases = {
+            "must be a JSON object": {"mcps": []},
+            "invalid MCP name": {"mcps": {"Bad_Name": {}}},
+            "unknown key": {"mcps": {"a": {"plugin_dir": []}}},
+            "not found": {"mcps": {"a": {"mcp_config": [str(self.root / "missing.json")]}}},
+            "invalid JSON": {"mcps": {"a": {"mcp_config": [str(broken)]}}},
+            "non-empty 'mcpServers'": {"mcps": {"a": {"mcp_config": [self.mcp_file("e", {})]}}},
+            "conflicting definitions": {"mcps": {"a": {"mcp_config": [first, second]}}},
+            "invalid tool identifier": {"mcps": {"a": {"extra_tools": ["*"]}}},
+        }
+        path = self.root / "bad.json"
+        for message, payload in cases.items():
+            with self.subTest(message=message):
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.assertRaisesRegex(saa.SyncError, message) as caught:
+                    saa.load_config(path, required=True)
+                self.assertNotIn("s3cret", str(caught.exception))
 
 
 if __name__ == "__main__":

@@ -7,9 +7,11 @@ Usage:
                                [--config ~/.gemini/config/<skill>.json]
                                [--<review-skill>-dir <path>]
                                [--print-start-args {coordinator,worker}]
+                               [--mcp NAME ...]
 
 Renders the Antigravity (`agy`) custom agent profiles managed by this skill
-(`<skill>-coordinator`, `<skill>-worker`, and one read-only
+(`<skill>-coordinator`, `<skill>-worker`, one `<skill>-worker-<mcp>` per entry
+in `mcps`, and one read-only
 `<skill>-<review-skill>-<lens>` wrapper per lens of each companion review skill
 in `REVIEW_SKILLS`, embedding that skill's `references/reviewer-contract.md`
 and `references/lenses/<lens>.md`) as an Antigravity plugin named after the
@@ -20,15 +22,22 @@ selected by bare name (no `<plugin>:` namespace), hence the `<skill>-` prefix.
 
 `--print-start-args <role>` verifies the plugin is synced and enabled, then
 prints the startup flags for that role on one line (`--agent <skill>-<role>`).
+For `worker`, `--mcp <name>...` selects `<skill>-worker-<name>` (or auto-writes
+`<skill>-worker+<sorted-names>` when combining several).
 
 Optional per-machine extras live in `<out-dir>/../../<skill>.json` (default
 `~/.gemini/config/<skill>.json`, or `--config <path>`):
 
-    {"extra_tools": {"shared": [], "coordinator": [], "worker": []}}
+    {"extra_tools": {"shared": [], "coordinator": [], "worker": []},
+     "mcps": {"figma": {"mcp_config": [], "extra_tools": []}}}
 
 `extra_tools` are exact Antigravity tool names appended to the role's `tools`
 allowlist (for example `search_web`). Antigravity refuses to start an agent
-whose allowlist names an unknown tool.
+whose allowlist names an unknown tool. `mcps.<name>.mcp_config` are paths to
+`{"mcpServers": {...}}` JSON files the person maintains. Antigravity profiles
+cannot reference them, so their server definitions, secrets included, are
+copied into the frontmatter of that entry's worker profiles, which are written
+readable by the owner only. A profile gets all tools of each server it lists.
 
 Each managed `.md` file embeds an HTML provenance comment immediately after its
 YAML frontmatter (`<!-- <skill>-managed: sha256=<digest> -->`).
@@ -53,8 +62,8 @@ import tempfile
 from pathlib import Path
 from typing import Iterable
 
-# The only lines that differ between the copies of this script shipped by
-# multi-implement, multi-implement-lite, and multi-review.
+# Shared with the copies of this script shipped by multi-implement and
+# multi-review, apart from these constants and the `mcps` support.
 SKILL_NAME = "multi-implement-lite"
 REVIEW_SKILLS: tuple[str, ...] = ()
 
@@ -64,7 +73,10 @@ DEFAULT_OUT_DIR = Path.home() / ".gemini" / "config" / "plugins" / SKILL_NAME
 CONFIG_FILENAME = f"{SKILL_NAME}.json"
 PLUGIN_STATE_FILENAME = "config.json"
 ROLES = ("coordinator", "worker")
-CONFIG_KEYS = frozenset({"extra_tools"})
+CONFIG_KEYS = frozenset({"extra_tools", "mcps"})
+MCP_ENTRY_KEYS = frozenset({"mcp_config", "extra_tools"})
+MCP_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
+PRIVATE_MODE = 0o600
 CONFIG_ROLE_KEYS = frozenset({"shared", *ROLES})
 TIER_MODELS = {"flagship": "pro", "fast/balanced": "flash"}
 PLUGIN_MANIFEST = "plugin.json"
@@ -107,9 +119,69 @@ def resolve_config_path(out_dir: Path, config_path: Path | None) -> tuple[Path, 
     return config_root(out_dir) / CONFIG_FILENAME, False
 
 
-def load_config(config_path: Path, *, required: bool) -> dict[str, dict[str, list[str]]]:
-    """Load and validate {role: {"extra_tools": [...]}}."""
-    empty = {role: {"extra_tools": []} for role in ROLES}
+def read_mcp_servers(path: object, source: str) -> dict[str, dict]:
+    """Read the server definitions of one MCP JSON file; errors never quote its contents."""
+    if not isinstance(path, str) or not path:
+        raise SyncError(f"invalid path from {source}: {path!r}")
+    resolved = Path(path).expanduser()
+    if not resolved.is_file():
+        raise SyncError(f"MCP config file from {source} not found: '{resolved}'")
+    try:
+        payload = json.loads(resolved.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as err:
+        raise SyncError(f"cannot read MCP config file '{resolved}': {err}") from err
+    except json.JSONDecodeError as err:
+        raise SyncError(f"invalid JSON in MCP config file '{resolved}': {err}") from err
+    servers = payload.get("mcpServers") if isinstance(payload, dict) else None
+    if not isinstance(servers, dict) or not servers:
+        raise SyncError(f"MCP config file '{resolved}' must contain a non-empty 'mcpServers' object")
+    for name, definition in servers.items():
+        if not name or not isinstance(definition, dict):
+            raise SyncError(f"invalid MCP server {name!r} in '{resolved}'")
+        if definition.get("name", name) != name:
+            raise SyncError(f"MCP server {name!r} in '{resolved}' has a different 'name' field")
+    return servers
+
+
+def merge_servers(target: dict[str, dict], servers: dict[str, dict], source: str) -> None:
+    for name, definition in servers.items():
+        if target.setdefault(name, definition) != definition:
+            raise SyncError(f"conflicting definitions of MCP server {name!r} in {source}")
+
+
+def load_mcps(block: object, config_path: Path) -> dict[str, dict]:
+    """Validate the `mcps` map into {name: {"extra_tools": [...], "servers": {...}}}."""
+    if not isinstance(block, dict):
+        raise SyncError(f"'mcps' in '{config_path}' must be a JSON object")
+    mcps: dict[str, dict] = {}
+    for mcp_name, entry in block.items():
+        if not MCP_NAME_RE.match(mcp_name):
+            raise SyncError(f"invalid MCP name in '{config_path}': {mcp_name!r}")
+        if not isinstance(entry, dict):
+            raise SyncError(f"'mcps.{mcp_name}' in '{config_path}' must be a JSON object")
+        unknown_entry = sorted(set(entry) - MCP_ENTRY_KEYS)
+        if unknown_entry:
+            raise SyncError(
+                f"unknown key(s) in 'mcps.{mcp_name}' of '{config_path}': {', '.join(unknown_entry)}"
+            )
+        for field in MCP_ENTRY_KEYS:
+            if not isinstance(entry.get(field, []), list):
+                raise SyncError(
+                    f"'mcps.{mcp_name}.{field}' in '{config_path}' must be a JSON array"
+                )
+        servers: dict[str, dict] = {}
+        source = f"{config_path} (mcps.{mcp_name}.mcp_config)"
+        for path in entry.get("mcp_config", []):
+            merge_servers(servers, read_mcp_servers(path, source), source)
+        source = f"{config_path} (mcps.{mcp_name}.extra_tools)"
+        tools = [validate_tool_id(item, source) for item in entry.get("extra_tools", [])]
+        mcps[mcp_name] = {"extra_tools": list(dict.fromkeys(tools)), "servers": servers}
+    return mcps
+
+
+def load_config(config_path: Path, *, required: bool) -> dict[str, object]:
+    """Load and validate {role: {"extra_tools": [...]}, "mcps": {...}}."""
+    empty: dict[str, object] = {**{role: {"extra_tools": []} for role in ROLES}, "mcps": {}}
     try:
         raw = config_path.read_text(encoding="utf-8")
     except FileNotFoundError as err:
@@ -146,10 +218,12 @@ def load_config(config_path: Path, *, required: bool) -> dict[str, dict[str, lis
         source = f"{config_path} (extra_tools.{key})"
         parsed[key] = [validate_tool_id(item, source) for item in items]
 
-    return {
+    result: dict[str, object] = {
         role: {"extra_tools": list(dict.fromkeys(parsed["shared"] + parsed[role]))}
         for role in ROLES
     }
+    result["mcps"] = load_mcps(payload.get("mcps", {}), config_path)
+    return result
 
 
 def plugin_disabled(out_dir: Path) -> bool:
@@ -289,9 +363,12 @@ def build_expected_files(
     review_dirs: dict[str, Path],
     templates_dir: Path = TEMPLATES_DIR,
     extra_tools: dict[str, Iterable[str]] | None = None,
+    mcps: dict[str, dict] | None = None,
+    mcp_combos: Iterable[tuple[str, ...]] = (),
 ) -> dict[str, str]:
     """Render every managed plugin file in memory, keyed by path relative to --out-dir."""
     extra_tools = extra_tools or {}
+    mcps = mcps or {}
     files: dict[str, str] = {PLUGIN_MANIFEST: plugin_manifest()}
 
     for role in ROLES:
@@ -299,7 +376,33 @@ def build_expected_files(
         agent_name = f"{SKILL_NAME}-{role}"
         files[f"agents/{agent_name}.md"] = render_with_provenance(
             read_template(templates_dir, f"{role}.md"),
-            {"AGENT_NAME": agent_name, "EXTRA_TOOLS": extras},
+            {"AGENT_NAME": agent_name, "EXTRA_TOOLS": extras, "MCP_SERVERS": ""},
+        )
+
+    worker_template = read_template(templates_dir, "worker.md")
+    selections = [(f"-{name}", (name,)) for name in sorted(mcps)]
+    for combo in mcp_combos:
+        names = tuple(sorted(dict.fromkeys(combo)))
+        selections.append(("+" + "+".join(names), names))
+    for suffix, names in selections:
+        agent_name = f"{SKILL_NAME}-worker{suffix}"
+        tools = list(extra_tools.get("worker", ()))
+        servers: dict[str, dict] = {}
+        for name in names:
+            tools.extend(mcps[name]["extra_tools"])
+            merge_servers(servers, mcps[name]["servers"], f"mcps {', '.join(names)}")
+        # JSON is valid YAML flow syntax and keeps every value escaped on one line.
+        block = "".join(
+            f"\n  - {json.dumps({'name': name, **definition})}"
+            for name, definition in servers.items()
+        )
+        files[f"agents/{agent_name}.md"] = render_with_provenance(
+            worker_template,
+            {
+                "AGENT_NAME": agent_name,
+                "EXTRA_TOOLS": format_extra_tools(tools, source=f"mcps {', '.join(names)}"),
+                "MCP_SERVERS": f"\nmcpServers:{block}" if block else "",
+            },
         )
 
     for skill_name in REVIEW_SKILLS:
@@ -380,8 +483,16 @@ def inspect_all(expected: dict[str, str], out_dir: Path) -> dict[str, tuple[str,
         parts = relpath.split("/")
         if len(parts) > 2 or any(part in ("", ".", "..") or "\\" in part for part in parts):
             raise SyncError(f"unsafe managed filename: {relpath!r}")
-        statuses[relpath] = inspect_target(out_dir / relpath, expected[relpath])
+        status, detail = inspect_target(out_dir / relpath, expected[relpath])
+        if status == "ok" and is_private(relpath) and (out_dir / relpath).stat().st_mode & 0o077:
+            status, detail = "stale", f"{detail} (readable by others)"
+        statuses[relpath] = (status, detail)
     return statuses
+
+
+def is_private(relpath: str) -> bool:
+    """Per-MCP worker profiles can embed secrets."""
+    return relpath.startswith((f"agents/{SKILL_NAME}-worker-", f"agents/{SKILL_NAME}-worker+"))
 
 
 def current_file_mode() -> int:
@@ -492,20 +603,34 @@ def sync_files(
         elif dry_run:
             print(f"would write  {target} ({status})")
         else:
-            atomic_write(target, expected[relpath], mode)
+            atomic_write(
+                target, expected[relpath], PRIVATE_MODE if is_private(relpath) else mode
+            )
             print(f"write  {target}")
     require_enabled(out_dir)
     return 0
 
 
-def start_args(role: str, expected: dict[str, str], *, out_dir: Path) -> str:
+def start_args(
+    role: str,
+    expected: dict[str, str],
+    *,
+    out_dir: Path,
+    agent_name: str | None = None,
+    auto_write_relpath: str | None = None,
+) -> str:
     """Return the one-line startup flags for a role, refusing an unsynced or disabled plugin."""
     if role not in ROLES:
         raise SyncError(f"unknown role: {role!r}")
+    statuses = {} if out_dir_is_unsafe(out_dir) else inspect_all(expected, out_dir)
     not_ok = (
         ["<out-dir>"]
         if out_dir_is_unsafe(out_dir)
-        else [rel for rel, (status, _) in inspect_all(expected, out_dir).items() if status != "ok"]
+        else [
+            rel
+            for rel, (status, _) in statuses.items()
+            if status != "ok" and rel != auto_write_relpath
+        ]
     )
     if not_ok:
         raise SyncError(
@@ -513,7 +638,13 @@ def start_args(role: str, expected: dict[str, str], *, out_dir: Path) -> str:
             "run sync_agy_agents.py --check first"
         )
     require_enabled(out_dir)
-    return f"--agent {SKILL_NAME}-{role}"
+    if auto_write_relpath is not None:
+        status, detail = statuses[auto_write_relpath]
+        if status in ("conflict", "unsafe"):
+            raise SyncError(f"cannot auto-write '{out_dir / auto_write_relpath}': {detail}")
+        if status in ("missing", "stale"):
+            atomic_write(out_dir / auto_write_relpath, expected[auto_write_relpath], PRIVATE_MODE)
+    return f"--agent {agent_name or f'{SKILL_NAME}-{role}'}"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -557,7 +688,28 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ROLE",
         help="verify the plugin is synced and print one role's startup flags (coordinator or worker)",
     )
+    parser.add_argument(
+        "--mcp",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="enable an entry from config mcps.<NAME> for worker (repeatable)",
+    )
     return parser
+
+
+def resolve_selected_mcps(
+    requested: Iterable[str],
+    mcps: dict[str, dict],
+    config_path: Path,
+) -> list[str]:
+    selected = list(dict.fromkeys(requested))
+    for name in selected:
+        if not MCP_NAME_RE.match(name):
+            raise SyncError(f"invalid --mcp name: {name!r}")
+        if name not in mcps:
+            raise SyncError(f"unknown MCP '{name}' (not defined in mcps of '{config_path}')")
+    return selected
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -565,14 +717,36 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config_path, config_required = resolve_config_path(args.out_dir, args.config)
         config = load_config(config_path, required=config_required)
+        mcps: dict[str, dict] = config["mcps"]  # type: ignore[assignment]
+        selected_mcps = resolve_selected_mcps(args.mcp, mcps, config_path)
+        if selected_mcps and args.print_start_args == "coordinator":
+            raise SyncError("--mcp is only supported with --print-start-args worker")
+        combos = (tuple(sorted(selected_mcps)),) if len(selected_mcps) >= 2 else ()
         expected = build_expected_files(
             review_dirs={
                 name: getattr(args, f"{name.replace('-', '_')}_dir") for name in REVIEW_SKILLS
             },
-            extra_tools={role: config[role]["extra_tools"] for role in ROLES},
+            extra_tools={role: config[role]["extra_tools"] for role in ROLES},  # type: ignore[index]
+            mcps=mcps,
+            mcp_combos=combos,
         )
         if args.print_start_args:
-            print(start_args(args.print_start_args, expected, out_dir=args.out_dir))
+            agent_name: str | None = None
+            auto_write_relpath: str | None = None
+            if len(selected_mcps) == 1:
+                agent_name = f"{SKILL_NAME}-worker-{selected_mcps[0]}"
+            elif selected_mcps:
+                agent_name = f"{SKILL_NAME}-worker+" + "+".join(sorted(selected_mcps))
+                auto_write_relpath = f"agents/{agent_name}.md"
+            print(
+                start_args(
+                    args.print_start_args,
+                    expected,
+                    out_dir=args.out_dir,
+                    agent_name=agent_name,
+                    auto_write_relpath=auto_write_relpath,
+                )
+            )
             return 0
         return sync_files(
             expected,

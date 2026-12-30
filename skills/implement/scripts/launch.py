@@ -12,6 +12,10 @@ Syncs the managed profiles with the sibling `sync_<host>_agents.py` (installing
 host binary with the profile's startup flags, the preset's model and effort,
 and any extra arguments. Arguments after `--` are forwarded untouched.
 
+With `--host agy` the model (the preset's or `--model`) must be listed by
+`agy models`; otherwise, or when that command fails or lists nothing, nothing
+is synced or started. `claude` models are not checked.
+
 `--print-args` prints those arguments on one space-separated line instead of
 running anything, for a shell function that wraps the host command. Stop on
 failure, or the host would start without a profile:
@@ -23,7 +27,8 @@ Running the binary directly bypasses shell functions and aliases.
 
 Exit codes:
     0    Arguments printed (the host's own exit code when it is run).
-    1    Not inside Herdr where required, or the sync script reported an error.
+    1    Not inside Herdr where required, the `agy` model could not be confirmed
+         by `agy models`, or the sync script reported an error.
     2    Usage error, hand-edited or unsafe managed files, or an extra argument
          `--print-args` cannot express on one line.
     127  Host binary not found.
@@ -36,6 +41,7 @@ import contextlib
 import importlib
 import io
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -49,9 +55,9 @@ DEFAULT_PRESET = "middle"
 # preset -> host -> (model, effort). Mirrors references/agent-effort.md;
 # test_launch.py fails when they disagree. agy encodes effort in the model ID.
 PRESETS: dict[str, dict[str, tuple[str, str | None]]] = {
-    "top": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-neon-medium", None)},
-    "middle": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-argon-medium", None)},
-    "fast": {"claude": ("claude-sonnet-5-6", "medium"), "agy": ("gemini-4-hydrogen-medium", None)},
+    "top": {"claude": ("claude-fable-5-2", "medium"), "agy": ("gemini-4-argon-medium", None)},
+    "middle": {"claude": ("claude-opus-5-6", "medium"), "agy": ("gemini-4-neon-medium", None)},
+    "fast": {"claude": ("claude-sonnet-5-6", "medium"), "agy": ("gemini-helium-medium", None)},
 }
 
 HOSTS = ("claude", "agy")
@@ -90,6 +96,35 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out-dir", help="managed plugin directory (default: the sync script's)")
     parser.add_argument("--config", help="machine-local JSON config (default: the sync script's)")
     return parser
+
+
+def check_agy_model(model: str) -> None:
+    """Raise unless `agy models` lists the model."""
+    refused = "nothing was started"
+    try:
+        result = subprocess.run(
+            ["agy", "models"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except FileNotFoundError as err:
+        raise LaunchError(f"cannot run 'agy': {err}", 127) from err
+    except (OSError, subprocess.TimeoutExpired) as err:
+        raise LaunchError(f"'agy models' failed: {err}; {refused}") from err
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        raise LaunchError(f"'agy models' exited {result.returncode}; {refused}")
+    # One `<id>\t<display name>` line per model.
+    listed = [line.split("\t")[0] for line in result.stdout.splitlines() if "\t" in line]
+    if not listed:
+        raise LaunchError(f"'agy models' listed no models; {refused}")
+    if model not in listed:
+        raise LaunchError(
+            f"model '{model}' is not listed by 'agy models'; {refused}. "
+            f"Pass --model with one of: {', '.join(listed)}"
+        )
 
 
 def run_sync(sync, argv: list[str]) -> str:
@@ -138,8 +173,11 @@ def main(argv: list[str] | None = None) -> int:
                 "start it from a Herdr pane"
             )
         model, effort = PRESETS[args.preset][args.host]
+        model = args.model or model
+        if args.host == "agy":
+            check_agy_model(model)
         host_args = profile_args(args.host, out_dir=args.out_dir, config=args.config)
-        host_args += ["--model", args.model or model]
+        host_args += ["--model", model]
         if args.effort or effort:
             host_args += ["--effort", args.effort or effort]
         host_args += extra + forwarded

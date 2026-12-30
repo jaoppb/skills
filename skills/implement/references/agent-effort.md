@@ -4,8 +4,10 @@ Model presets for a single `implement` session, used by [../scripts/launch.py](.
 
 | Preset | Tier | `claude` | `agy` |
 |--------|------|----------|-------|
-| `top` | Top (opt-in, hard tasks) | `claude-fable-5-2` (`--effort medium`) | `gemini-4-neon-medium` |
-| **`middle` (default)** | Middle | `claude-opus-5-6` (`--effort medium`) | `gemini-4-argon-medium` |
-| `fast` | Fast | `claude-sonnet-5-6` (`--effort medium`) | `gemini-4-hydrogen-medium` |
+| `top` | Top (opt-in, hard tasks) | `claude-fable-5-2` (`--effort medium`) | `gemini-4-argon-medium` |
+| **`middle` (default)** | Middle | `claude-opus-5-6` (`--effort medium`) | `gemini-4-neon-medium` |
+| `fast` | Fast | `claude-sonnet-5-6` (`--effort medium`) | `gemini-helium-medium` |
 
 `agy` encodes effort in the model ID. An explicit `--model` or `--effort` wins over the preset.
+
+The Top `agy` model, `gemini-4-argon-medium`, is not available to every account: when `agy models` does not list it, `launch.py` refuses to start and `--model` picks another listed model.
